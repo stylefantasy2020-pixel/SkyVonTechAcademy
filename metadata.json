@@ -1,0 +1,6 @@
+{
+  "name": "SkyVon Tech Academy",
+  "description": "Hybrid IT education management platform with public courses, online admissions, student portal, guardian portal, and admin workspace.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

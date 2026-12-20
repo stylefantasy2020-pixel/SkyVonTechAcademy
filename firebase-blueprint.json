@@ -1,0 +1,219 @@
+{
+  "entities": {
+    "Admin": {
+      "title": "Admin",
+      "description": "Authorized SkyVon Tech Academy administrator record.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "role": { "type": "string", "enum": ["admin"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "role", "createdAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile containing role and contact info.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "role": { "type": "string", "enum": ["student", "guardian"] },
+        "studentCode": { "type": "string", "maxLength": 20, "pattern": "^[A-Z0-9\\-]*$" },
+        "linkedStudentUid": { "type": "string", "maxLength": 128 },
+        "linkedStudentName": { "type": "string", "maxLength": 100 },
+        "preferredLang": { "type": "string", "enum": ["en", "bn"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "phone", "role", "studentCode", "linkedStudentUid", "linkedStudentName", "preferredLang", "createdAt", "updatedAt"]
+    },
+    "Course": {
+      "title": "Course",
+      "description": "SkyVon Tech Academy public course catalog entry.",
+      "type": "object",
+      "properties": {
+        "slug": { "type": "string", "minLength": 1, "maxLength": 80, "pattern": "^[a-z0-9\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "titleBn": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "category": { "type": "string", "enum": ["Young Creators", "Web & Code", "Robotics"] },
+        "description": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "descriptionBn": { "type": "string", "minLength": 1, "maxLength": 700 },
+        "audience": { "type": "string", "maxLength": 80 },
+        "durationWeeks": { "type": "number" },
+        "feeBdt": { "type": "number" },
+        "mode": { "type": "string", "enum": ["hybrid", "offline", "online"] },
+        "imageKey": { "type": "string", "enum": ["kids", "web", "robotics", "python", "game", "frontend"] },
+        "syllabus": { "type": "array", "description": "Up to 8 concise syllabus modules." },
+        "projects": { "type": "array", "description": "Up to 6 student capstone projects." },
+        "isPublished": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["slug", "title", "titleBn", "category", "description", "descriptionBn", "audience", "durationWeeks", "feeBdt", "mode", "imageKey", "syllabus", "projects", "isPublished", "createdAt", "updatedAt"]
+    },
+    "Batch": {
+      "title": "Batch",
+      "description": "Scheduled hybrid, offline, or online cohort for a course.",
+      "type": "object",
+      "properties": {
+        "courseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "courseTitle": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "batchCode": { "type": "string", "minLength": 1, "maxLength": 32, "pattern": "^[A-Z0-9\\-]+$" },
+        "instructorName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "mode": { "type": "string", "enum": ["hybrid", "offline", "online"] },
+        "scheduleText": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "campusRoom": { "type": "string", "maxLength": 80 },
+        "liveMeetingUrl": { "type": "string", "maxLength": 240 },
+        "recordedPlaylistUrl": { "type": "string", "maxLength": 240 },
+        "nextClassLabel": { "type": "string", "maxLength": 100 },
+        "seatLimit": { "type": "number" },
+        "enrolledCount": { "type": "number" },
+        "status": { "type": "string", "enum": ["open", "running", "completed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["courseId", "courseTitle", "batchCode", "instructorName", "mode", "scheduleText", "campusRoom", "liveMeetingUrl", "recordedPlaylistUrl", "nextClassLabel", "seatLimit", "enrolledCount", "status", "createdAt", "updatedAt"]
+    },
+    "Admission": {
+      "title": "Admission",
+      "description": "Online admission application submitted by a signed-in student or guardian.",
+      "type": "object",
+      "properties": {
+        "applicantName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "guardianName": { "type": "string", "maxLength": 100 },
+        "phone": { "type": "string", "minLength": 6, "maxLength": 32 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "applicantUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "courseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "courseTitle": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "batchId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]*$" },
+        "preferredMode": { "type": "string", "enum": ["hybrid", "offline", "online"] },
+        "message": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["new", "contacted", "admitted", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["applicantName", "guardianName", "phone", "email", "applicantUid", "courseId", "courseTitle", "batchId", "preferredMode", "message", "status", "createdAt", "updatedAt"]
+    },
+    "Enrollment": {
+      "title": "Enrollment",
+      "description": "Confirmed student enrollment in a course batch, optionally linked to a guardian.",
+      "type": "object",
+      "properties": {
+        "studentUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "studentCode": { "type": "string", "minLength": 1, "maxLength": 20, "pattern": "^[A-Z0-9\\-]+$" },
+        "guardianUid": { "type": "string", "maxLength": 128 },
+        "courseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "courseTitle": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "batchId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "batchCode": { "type": "string", "minLength": 1, "maxLength": 32, "pattern": "^[A-Z0-9\\-]+$" },
+        "mode": { "type": "string", "enum": ["hybrid", "offline", "online"] },
+        "feeTotal": { "type": "number" },
+        "feePaid": { "type": "number" },
+        "feeStatus": { "type": "string", "enum": ["paid", "partial", "due"] },
+        "attendancePresent": { "type": "number" },
+        "attendanceTotal": { "type": "number" },
+        "status": { "type": "string", "enum": ["active", "completed", "paused"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentUid", "studentName", "studentCode", "guardianUid", "courseId", "courseTitle", "batchId", "batchCode", "mode", "feeTotal", "feePaid", "feeStatus", "attendancePresent", "attendanceTotal", "status", "createdAt", "updatedAt"]
+    },
+    "AttendanceRecord": {
+      "title": "AttendanceRecord",
+      "description": "Individual session attendance entry for a student in a hybrid batch.",
+      "type": "object",
+      "properties": {
+        "enrollmentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "batchId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "batchCode": { "type": "string", "minLength": 1, "maxLength": 32, "pattern": "^[A-Z0-9\\-]+$" },
+        "studentUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "guardianUid": { "type": "string", "maxLength": 128 },
+        "sessionDate": { "type": "string", "minLength": 8, "maxLength": 20 },
+        "sessionTopic": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "sessionMode": { "type": "string", "enum": ["offline", "online"] },
+        "status": { "type": "string", "enum": ["present", "absent", "late"] },
+        "note": { "type": "string", "maxLength": 240 },
+        "recordedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["enrollmentId", "batchId", "batchCode", "studentUid", "studentName", "guardianUid", "sessionDate", "sessionTopic", "sessionMode", "status", "note", "recordedByUid", "createdAt"]
+    },
+    "Notice": {
+      "title": "Notice",
+      "description": "Public academy announcement for students and guardians.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "titleBn": { "type": "string", "maxLength": 200 },
+        "body": { "type": "string", "minLength": 1, "maxLength": 600 },
+        "bodyBn": { "type": "string", "maxLength": 800 },
+        "audience": { "type": "string", "enum": ["all", "students", "guardians"] },
+        "batchCode": { "type": "string", "maxLength": 32 },
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "titleBn", "body", "bodyBn", "audience", "batchCode", "authorUid", "createdAt"]
+    },
+    "GuardianLink": {
+      "title": "GuardianLink",
+      "description": "Student-issued verification code linking a guardian account to a student.",
+      "type": "object",
+      "properties": {
+        "linkCode": { "type": "string", "minLength": 4, "maxLength": 20, "pattern": "^[A-Z0-9\\-]+$" },
+        "studentUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "guardianUid": { "type": "string", "maxLength": 128 },
+        "guardianName": { "type": "string", "maxLength": 100 },
+        "status": { "type": "string", "enum": ["open", "pending", "approved", "revoked"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["linkCode", "studentUid", "studentName", "guardianUid", "guardianName", "status", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/Admin" },
+      "description": "Explicit admin allowlist documents."
+    },
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profiles isolated to owner and admin."
+    },
+    "/courses/{courseId}": {
+      "schema": { "$ref": "#/entities/Course" },
+      "description": "Publicly readable SkyVon Tech Academy courses."
+    },
+    "/batches/{batchId}": {
+      "schema": { "$ref": "#/entities/Batch" },
+      "description": "Publicly readable hybrid, offline, and online batches."
+    },
+    "/admissions/{admissionId}": {
+      "schema": { "$ref": "#/entities/Admission" },
+      "description": "Admission applications readable by applicant and admin."
+    },
+    "/enrollments/{enrollmentId}": {
+      "schema": { "$ref": "#/entities/Enrollment" },
+      "description": "Student batch enrollments readable by student, linked guardian, and admin."
+    },
+    "/attendance/{attendanceId}": {
+      "schema": { "$ref": "#/entities/AttendanceRecord" },
+      "description": "Hybrid class attendance records readable by student, linked guardian, and admin."
+    },
+    "/notices/{noticeId}": {
+      "schema": { "$ref": "#/entities/Notice" },
+      "description": "Academy notices readable publicly and managed by admin."
+    },
+    "/guardianLinks/{linkCode}": {
+      "schema": { "$ref": "#/entities/GuardianLink" },
+      "description": "Guardian-student verification links."
+    }
+  }
+}

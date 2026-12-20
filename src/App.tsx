@@ -1,0 +1,347 @@
+import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  limit,
+  query,
+  serverTimestamp,
+  setDoc,
+} from 'firebase/firestore';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { AboutPage } from './components/AboutPage';
+import { ContactPage } from './components/ContactPage';
+import { CoursesPage } from './components/CoursesPage';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { PortalShell, type PortalTab } from './components/PortalShell';
+import { ProjectsPage } from './components/ProjectsPage';
+import { PublicFooter } from './components/PublicFooter';
+import { PublicHeader, type PublicPage } from './components/PublicHeader';
+import { PublicHome } from './components/PublicHome';
+import { TeamPage } from './components/TeamPage';
+import type { Theme } from './components/ThemeToggle';
+import {
+  auth,
+  BOOTSTRAPPED_ADMIN_EMAIL,
+  db,
+  googleProvider,
+  handleFirestoreError,
+  OperationType,
+} from './lib/firebase';
+import {
+  generateStudentCode,
+  type Batch,
+  type Course,
+  type Language,
+  type Notice,
+  type UserProfile,
+} from './lib/types';
+
+function SkyVonApp() {
+  const [authReady, setAuthReady] = useState(false);
+  const [user, setUser] = useState<User | null>(null);
+  const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [isAdmin, setIsAdmin] = useState(false);
+
+  const [view, setView] = useState<'public' | 'portal'>('public');
+  const [publicPage, setPublicPage] = useState<PublicPage>('home');
+  const [portalTab, setPortalTab] = useState<PortalTab>('student');
+  const [lang, setLang] = useState<Language>('en');
+  const [theme, setTheme] = useState<Theme>(() => {
+    try {
+      const saved = localStorage.getItem('skyvon-theme');
+      if (saved === 'dark' || saved === 'light') return saved;
+    } catch {
+      // ignore storage errors
+    }
+    return 'light';
+  });
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', theme === 'dark');
+    try {
+      localStorage.setItem('skyvon-theme', theme);
+    } catch {
+      // ignore storage errors
+    }
+  }, [theme]);
+
+  const [selectedCourseId, setSelectedCourseId] = useState('');
+  const [selectedBatchId, setSelectedBatchId] = useState('');
+
+  const [courses, setCourses] = useState<Course[]>([]);
+  const [batches, setBatches] = useState<Batch[]>([]);
+  const [notices, setNotices] = useState<Notice[]>([]);
+  const [publicLoading, setPublicLoading] = useState(true);
+  const [signingIn, setSigningIn] = useState(false);
+  const [authMessage, setAuthMessage] = useState('');
+  const signInInFlightRef = useRef(false);
+
+  const loadPublicCatalog = useCallback(async () => {
+    setPublicLoading(true);
+    try {
+      const [cSnap, bSnap, nSnap] = await Promise.all([
+        getDocs(query(collection(db, 'courses'), limit(24))),
+        getDocs(query(collection(db, 'batches'), limit(30))),
+        getDocs(query(collection(db, 'notices'), limit(15))),
+      ]);
+      setCourses(cSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Course, 'id'>) })));
+      setBatches(bSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Batch, 'id'>) })));
+      setNotices(nSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Notice, 'id'>) })));
+    } catch (err) {
+      handleFirestoreError(err, OperationType.LIST, 'public-catalog');
+    } finally {
+      setPublicLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadPublicCatalog();
+  }, [loadPublicCatalog]);
+
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, async (firebaseUser) => {
+      setUser(firebaseUser);
+      if (!firebaseUser) {
+        setProfile(null);
+        setIsAdmin(false);
+        setView('public');
+        setAuthReady(true);
+        return;
+      }
+
+      const bootstrapped =
+        firebaseUser.emailVerified && firebaseUser.email === BOOTSTRAPPED_ADMIN_EMAIL;
+
+      let adminFlag = bootstrapped;
+      if (!adminFlag && firebaseUser.emailVerified) {
+        try {
+          const adminDoc = await getDoc(doc(db, 'admins', firebaseUser.uid));
+          adminFlag = adminDoc.exists();
+        } catch {
+          adminFlag = false;
+        }
+      }
+      setIsAdmin(adminFlag);
+
+      try {
+        const userRef = doc(db, 'users', firebaseUser.uid);
+        const snap = await getDoc(userRef);
+        if (snap.exists()) {
+          setProfile(snap.data() as UserProfile);
+        } else if (firebaseUser.email && firebaseUser.emailVerified) {
+          const newProfile = {
+            uid: firebaseUser.uid,
+            displayName: (firebaseUser.displayName || firebaseUser.email.split('@')[0]).slice(0, 100),
+            email: firebaseUser.email,
+            phone: '',
+            role: 'student' as const,
+            studentCode: generateStudentCode(firebaseUser.uid),
+            linkedStudentUid: '',
+            linkedStudentName: '',
+            preferredLang: 'en' as const,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          };
+          await setDoc(userRef, newProfile);
+          const created = await getDoc(userRef);
+          if (created.exists()) setProfile(created.data() as UserProfile);
+        }
+      } catch (err) {
+        handleFirestoreError(err, OperationType.GET, `users/${firebaseUser.uid}`);
+      } finally {
+        setAuthReady(true);
+      }
+    });
+
+    return () => unsub();
+  }, []);
+
+  async function handleSignIn() {
+    if (signInInFlightRef.current) return;
+    signInInFlightRef.current = true;
+    setSigningIn(true);
+    setAuthMessage('');
+    try {
+      const cred = await signInWithPopup(auth, googleProvider);
+      if (cred.user.emailVerified && cred.user.email === BOOTSTRAPPED_ADMIN_EMAIL) {
+        setPortalTab('admin');
+      } else {
+        setPortalTab('student');
+      }
+      setView('portal');
+    } catch (err) {
+      const code = (err as { code?: string })?.code || '';
+      if (code === 'auth/cancelled-popup-request' || code === 'auth/popup-closed-by-user') {
+        return;
+      }
+      if (code === 'auth/popup-blocked') {
+        setAuthMessage('Sign-in popup was blocked by your browser. Please allow popups and try again.');
+      } else if (code === 'auth/unauthorized-domain') {
+        setAuthMessage('This domain is not authorized in Firebase Authentication settings yet.');
+      } else {
+        setAuthMessage('Unable to complete Google sign-in. Please try again.');
+        console.error('Sign in failed:', err);
+      }
+    } finally {
+      signInInFlightRef.current = false;
+      setSigningIn(false);
+    }
+  }
+
+  async function handleSignOut() {
+    await signOut(auth);
+    setView('public');
+  }
+
+  function handleNavigatePage(page: PublicPage) {
+    setView('public');
+    setPublicPage(page);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function handleApplyCourse(courseId: string, batchId?: string) {
+    setSelectedCourseId(courseId);
+    setSelectedBatchId(batchId || '');
+    handleNavigatePage('contact');
+  }
+
+  function handleOpenPortal(tab?: PortalTab) {
+    if (tab === 'admin' && !isAdmin) {
+      setPortalTab('student');
+    } else if (tab) {
+      setPortalTab(tab);
+    } else {
+      setPortalTab(isAdmin ? 'admin' : 'student');
+    }
+    setView('portal');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  if (!authReady) {
+    return (
+      <div className="min-h-screen bg-[#f6f9fc] dark:bg-[#07111f] flex items-center justify-center">
+        <p className="text-sm text-slate-500 dark:text-slate-400">Loading SkyVon Tech Academy...</p>
+      </div>
+    );
+  }
+
+  if (view === 'portal' && user) {
+    return (
+      <PortalShell
+        user={user}
+        profile={profile}
+        isAdmin={isAdmin}
+        activeTab={portalTab}
+        courses={courses}
+        batches={batches}
+        notices={notices}
+        onTabChange={setPortalTab}
+        onBackHome={() => handleNavigatePage('home')}
+        onSignOut={() => void handleSignOut()}
+        onRefreshPublic={loadPublicCatalog}
+        theme={theme}
+        onThemeChange={setTheme}
+      />
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-[#f6f9fc] dark:bg-[#07111f] text-[#13233a] dark:text-slate-100 flex flex-col transition-colors duration-200">
+      <PublicHeader
+        lang={lang}
+        activePage={publicPage}
+        isSignedIn={Boolean(user)}
+        signingIn={signingIn}
+        onNavigatePage={handleNavigatePage}
+        onOpenPortal={() => handleOpenPortal()}
+        onSignIn={() => void handleSignIn()}
+      />
+
+      {authMessage && (
+        <div role="alert" className="max-w-7xl mx-auto px-6 pt-4 w-full animate-fade-in">
+          <div className="bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 rounded-lg px-4 py-3 flex items-center justify-between gap-4 text-sm text-amber-900 dark:text-amber-200">
+            <span>{authMessage}</span>
+            <button
+              type="button"
+              onClick={() => setAuthMessage('')}
+              className="text-xs font-medium text-amber-800 dark:text-amber-300 hover:underline whitespace-nowrap shrink-0"
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div className="flex-1 animate-fade-in" key={publicPage}>
+        {publicPage === 'courses' ? (
+          <CoursesPage
+            courses={courses}
+            batches={batches}
+            loading={publicLoading}
+            lang={lang}
+            theme={theme}
+            onThemeChange={setTheme}
+            isSignedIn={Boolean(user)}
+            onSignIn={() => void handleSignIn()}
+            onOpenPortal={() => handleOpenPortal(isAdmin ? 'admin' : 'student')}
+            onApplyCourse={handleApplyCourse}
+          />
+        ) : publicPage === 'about' ? (
+          <AboutPage lang={lang} theme={theme} onThemeChange={setTheme} onNavigatePage={handleNavigatePage} />
+        ) : publicPage === 'team' ? (
+          <TeamPage lang={lang} theme={theme} onThemeChange={setTheme} onNavigatePage={handleNavigatePage} />
+        ) : publicPage === 'projects' ? (
+          <ProjectsPage lang={lang} theme={theme} onThemeChange={setTheme} onNavigatePage={handleNavigatePage} />
+        ) : publicPage === 'contact' ? (
+          <ContactPage
+            courses={courses}
+            batches={batches}
+            lang={lang}
+            theme={theme}
+            onThemeChange={setTheme}
+            user={user}
+            selectedCourseId={selectedCourseId}
+            selectedBatchId={selectedBatchId}
+            onSignIn={() => void handleSignIn()}
+            onOpenPortal={() => handleOpenPortal('student')}
+          />
+        ) : (
+          <PublicHome
+            courses={courses}
+            batches={batches}
+            notices={notices}
+            loading={publicLoading}
+            lang={lang}
+            theme={theme}
+            onThemeChange={setTheme}
+            user={user}
+            isAdmin={isAdmin}
+            onLangChange={setLang}
+            onSignIn={() => void handleSignIn()}
+            onOpenPortal={handleOpenPortal}
+            onNavigatePage={handleNavigatePage}
+            onApplyCourse={handleApplyCourse}
+          />
+        )}
+      </div>
+
+      <PublicFooter
+        lang={lang}
+        theme={theme}
+        onThemeChange={setTheme}
+        onNavigatePage={handleNavigatePage}
+        onLangChange={setLang}
+      />
+    </div>
+  );
+}
+
+export default function App() {
+  return (
+    <ErrorBoundary>
+      <SkyVonApp />
+    </ErrorBoundary>
+  );
+}
