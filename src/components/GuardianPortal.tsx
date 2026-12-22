@@ -9,22 +9,25 @@ import {
   updateDoc,
   where,
 } from 'firebase/firestore';
+import { UserPen } from 'lucide-react';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import type { User } from 'firebase/auth';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import { formatBdt } from '../lib/i18n';
 import type { AttendanceRecord, Enrollment, GuardianLink, Notice, UserProfile } from '../lib/types';
+import { ProfileAvatar } from './ProfileAvatar';
 
 interface GuardianPortalProps {
   user: User;
   profile: UserProfile | null;
   notices: Notice[];
+  onOpenProfile?: () => void;
 }
 
 const cardCls = 'bg-white dark:bg-[#0d1c32] border border-slate-200 dark:border-slate-800 rounded-xl';
 const theadRowCls = 'bg-slate-50 dark:bg-slate-900/70 border-b border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-600 dark:text-slate-300';
 
-export function GuardianPortal({ user, profile, notices }: GuardianPortalProps) {
+export function GuardianPortal({ user, profile, notices, onOpenProfile }: GuardianPortalProps) {
   const [linkCodeInput, setLinkCodeInput] = useState('');
   const [links, setLinks] = useState<GuardianLink[]>([]);
   const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
@@ -111,8 +114,45 @@ export function GuardianPortal({ user, profile, notices }: GuardianPortalProps) 
     );
   }
 
+  const displayName = (
+    profile?.displayName ||
+    user.displayName ||
+    user.email?.split('@')[0] ||
+    'Guardian'
+  ).trim();
+
   return (
     <div className="space-y-8">
+      <div className="bg-[#0b1f3a] dark:bg-[#0d1c32] border border-[#163156] dark:border-slate-800 rounded-xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-center gap-4 min-w-0">
+          <ProfileAvatar
+            name={displayName}
+            photoUrl={user.photoURL}
+            size="lg"
+            className="ring-2 ring-[#00d4ff]/40"
+          />
+          <div className="min-w-0">
+            <p className="text-xs font-medium text-[#00d4ff]">Personal Guardian Portal</p>
+            <h1 className="text-xl sm:text-2xl font-bold text-white truncate">
+              Welcome, {displayName}
+            </h1>
+            <p className="text-xs text-slate-300 mt-0.5 truncate">
+              {user.email} · {links.length > 0 ? `${links.length} linked student request(s)` : 'Ready to link student account'}
+            </p>
+          </div>
+        </div>
+        {onOpenProfile && (
+          <button
+            type="button"
+            onClick={onOpenProfile}
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-white/10 hover:bg-white/20 rounded-lg transition-colors whitespace-nowrap shrink-0 self-start sm:self-center"
+          >
+            <UserPen className="w-3.5 h-3.5 text-[#00d4ff]" />
+            Edit Profile
+          </button>
+        )}
+      </div>
+
       <div className={`${cardCls} p-6`}>
         <h2 className="text-base font-semibold text-slate-900 dark:text-white">Link a Student Account</h2>
         <p className="text-sm text-slate-600 dark:text-slate-300 mt-1">

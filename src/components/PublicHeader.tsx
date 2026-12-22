@@ -9,6 +9,7 @@ interface PublicHeaderProps {
   lang: Language;
   activePage: PublicPage;
   isSignedIn: boolean;
+  userName?: string;
   signingIn?: boolean;
   onNavigatePage: (page: PublicPage) => void;
   onOpenPortal: () => void;
@@ -19,12 +20,19 @@ export function PublicHeader({
   lang,
   activePage,
   isSignedIn,
+  userName = '',
   signingIn = false,
   onNavigatePage,
   onOpenPortal,
   onSignIn,
 }: PublicHeaderProps) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const firstName = userName.trim().split(/\s+/)[0] || '';
+  const portalLabel = firstName
+    ? `${firstName.slice(0, 14)} · ${lang === 'bn' ? 'পোর্টাল' : 'Portal'}`
+    : lang === 'bn'
+      ? 'পোর্টাল'
+      : 'Portal';
 
   const links: Array<{ id: PublicPage; label: string }> = [
     { id: 'courses', label: lang === 'bn' ? 'কোর্স' : 'Courses' },
@@ -88,9 +96,7 @@ export function PublicHeader({
             className="hidden sm:inline-flex items-center justify-center px-4 py-2 text-sm font-semibold text-[#0b1f3a] bg-[#00d4ff] rounded-lg hover:bg-[#4be0ff] disabled:opacity-60 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0b1f3a]"
           >
             {isSignedIn
-              ? lang === 'bn'
-                ? 'পোর্টাল'
-                : 'Portal'
+              ? portalLabel
               : signingIn
                 ? 'Signing in...'
                 : lang === 'bn'
@@ -146,7 +152,7 @@ export function PublicHeader({
             }}
             className="mt-3 w-full py-2.5 text-sm font-semibold text-[#0b1f3a] bg-[#00d4ff] rounded-lg hover:bg-[#4be0ff] disabled:opacity-60"
           >
-            {isSignedIn ? (lang === 'bn' ? 'পোর্টাল' : 'Portal') : signingIn ? 'Signing in...' : lang === 'bn' ? 'সাইন ইন' : 'Sign In'}
+            {isSignedIn ? portalLabel : signingIn ? 'Signing in...' : lang === 'bn' ? 'সাইন ইন' : 'Sign In'}
           </button>
         </div>
       )}

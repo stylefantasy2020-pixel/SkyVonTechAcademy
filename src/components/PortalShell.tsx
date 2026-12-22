@@ -1,13 +1,15 @@
-import { ArrowLeft, GraduationCap, LogOut, ShieldCheck, Users } from 'lucide-react';
+import { ArrowLeft, GraduationCap, LogOut, ShieldCheck, UserCircle2, Users } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import { SKYVON_LOGO } from '../lib/seed-data';
 import type { Batch, Course, Notice, UserProfile } from '../lib/types';
 import { AdminPortal } from './AdminPortal';
 import { GuardianPortal } from './GuardianPortal';
+import { ProfileAvatar } from './ProfileAvatar';
+import { ProfilePanel } from './ProfilePanel';
 import { StudentPortal } from './StudentPortal';
 import { ThemeToggle, type Theme } from './ThemeToggle';
 
-export type PortalTab = 'student' | 'guardian' | 'admin';
+export type PortalTab = 'student' | 'guardian' | 'admin' | 'profile';
 
 interface PortalShellProps {
   user: User;
@@ -20,6 +22,7 @@ interface PortalShellProps {
   theme: Theme;
   onThemeChange: (theme: Theme) => void;
   onTabChange: (tab: PortalTab) => void;
+  onProfileUpdated: (updated: UserProfile) => void;
   onBackHome: () => void;
   onSignOut: () => void;
   onRefreshPublic: () => Promise<void>;
@@ -36,13 +39,28 @@ export function PortalShell({
   theme,
   onThemeChange,
   onTabChange,
+  onProfileUpdated,
   onBackHome,
   onSignOut,
   onRefreshPublic,
 }: PortalShellProps) {
+  const fullName = (
+    profile?.displayName ||
+    user.displayName ||
+    user.email?.split('@')[0] ||
+    'Member'
+  ).trim();
+  const shortName = fullName.split(/\s+/)[0] || fullName;
+  const roleLabel = isAdmin
+    ? 'Admin'
+    : profile?.role === 'guardian'
+      ? 'Guardian'
+      : 'Student';
+
   const navItems: Array<{ id: PortalTab; label: string; icon: typeof GraduationCap }> = [
     { id: 'student', label: 'Student Portal', icon: GraduationCap },
     { id: 'guardian', label: 'Guardian Portal', icon: Users },
+    { id: 'profile', label: 'My Profile', icon: UserCircle2 },
     ...(isAdmin ? [{ id: 'admin' as PortalTab, label: 'Admin Workspace', icon: ShieldCheck }] : []),
   ];
 
@@ -51,7 +69,9 @@ export function PortalShell({
       ? 'Admin Workspace'
       : activeTab === 'guardian'
         ? 'Guardian Portal'
-        : 'Student Portal';
+        : activeTab === 'profile'
+          ? 'My Profile'
+          : 'Student Portal';
 
   return (
     <div className="min-h-screen bg-[#f6f9fc] dark:bg-[#07111f] text-slate-900 dark:text-slate-100 flex flex-col lg:flex-row transition-colors duration-200">
@@ -68,6 +88,23 @@ export function PortalShell({
               <span>SKYVON</span>
             </button>
           </div>
+
+          <button
+            type="button"
+            onClick={() => onTabChange('profile')}
+            className="hidden lg:flex w-full items-center gap-3 px-4 py-3.5 border-b border-slate-100 dark:border-slate-800/80 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors text-left"
+          >
+            <ProfileAvatar name={fullName} photoUrl={user.photoURL} size="md" />
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-semibold text-slate-900 dark:text-white truncate">
+                {fullName}
+              </p>
+              <p className="text-xs text-sky-700 dark:text-[#00d4ff] font-medium truncate">
+                {roleLabel}
+                {profile?.studentCode ? ` · ${profile.studentCode}` : ''}
+              </p>
+            </div>
+          </button>
 
           <nav className="p-3 flex lg:flex-col gap-1 overflow-x-auto">
             {navItems.map((item) => {
@@ -94,9 +131,6 @@ export function PortalShell({
 
         <div className="hidden lg:block p-4 border-t border-slate-200 dark:border-slate-800 space-y-3">
           <div className="min-w-0">
-            <p className="text-sm font-semibold text-slate-900 dark:text-white truncate">
-              {profile?.displayName || user.displayName || 'Account'}
-            </p>
             <p className="text-xs text-slate-500 dark:text-slate-400 truncate">{user.email}</p>
           </div>
           <ThemeToggle theme={theme} onChange={onThemeChange} />
@@ -125,10 +159,23 @@ export function PortalShell({
       <div className="flex-1 min-w-0 flex flex-col">
         <header className="h-16 px-6 bg-white dark:bg-[#0b192e] border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-4">
           <p className="text-sm font-medium text-slate-500 dark:text-slate-400 truncate">
-            SkyVon Tech <span className="mx-1.5 text-slate-300 dark:text-slate-600">/</span>{' '}
+            <span className="text-[#0b1f3a] dark:text-[#00d4ff] font-semibold">
+              {shortName}&apos;s Portal
+            </span>{' '}
+            <span className="mx-1.5 text-slate-300 dark:text-slate-600">/</span>{' '}
             <span className="text-slate-900 dark:text-white font-semibold">{currentLabel}</span>
           </p>
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => onTabChange('profile')}
+              className="hidden sm:inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            >
+              <ProfileAvatar name={fullName} photoUrl={user.photoURL} size="sm" />
+              <span className="text-xs font-semibold text-slate-800 dark:text-slate-100 max-w-[140px] truncate">
+                {fullName}
+              </span>
+            </button>
             <div className="lg:hidden">
               <ThemeToggle theme={theme} onChange={onThemeChange} />
             </div>
@@ -150,7 +197,15 @@ export function PortalShell({
         </header>
 
         <main className="p-6 max-w-6xl w-full mx-auto animate-fade-in" key={activeTab}>
-          {activeTab === 'admin' && isAdmin ? (
+          {activeTab === 'profile' ? (
+            <ProfilePanel
+              user={user}
+              profile={profile}
+              isAdmin={isAdmin}
+              onProfileUpdated={onProfileUpdated}
+              onRoleNavigate={(newRole) => onTabChange(newRole)}
+            />
+          ) : activeTab === 'admin' && isAdmin ? (
             <AdminPortal
               user={user}
               courses={courses}
@@ -159,9 +214,20 @@ export function PortalShell({
               onRefreshPublic={onRefreshPublic}
             />
           ) : activeTab === 'guardian' ? (
-            <GuardianPortal user={user} profile={profile} notices={notices} />
+            <GuardianPortal
+              user={user}
+              profile={profile}
+              notices={notices}
+              onOpenProfile={() => onTabChange('profile')}
+            />
           ) : (
-            <StudentPortal user={user} profile={profile} batches={batches} notices={notices} />
+            <StudentPortal
+              user={user}
+              profile={profile}
+              batches={batches}
+              notices={notices}
+              onOpenProfile={() => onTabChange('profile')}
+            />
           )}
         </main>
       </div>

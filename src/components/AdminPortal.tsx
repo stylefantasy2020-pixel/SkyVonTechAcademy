@@ -32,9 +32,11 @@ import {
   type GuardianLink,
   type Notice,
   type NoticeAudience,
+  type UserProfile,
 } from '../lib/types';
+import { ProfileAvatar } from './ProfileAvatar';
 
-type AdminTab = 'overview' | 'admissions' | 'batches' | 'attendance' | 'links' | 'notices';
+type AdminTab = 'overview' | 'users' | 'admissions' | 'batches' | 'attendance' | 'links' | 'notices';
 
 interface AdminPortalProps {
   user: User;
@@ -59,6 +61,7 @@ export function AdminPortal({
   const [admissions, setAdmissions] = useState<Admission[]>([]);
   const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
   const [links, setLinks] = useState<GuardianLink[]>([]);
+  const [profiles, setProfiles] = useState<UserProfile[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [statusMsg, setStatusMsg] = useState('');
@@ -90,14 +93,16 @@ export function AdminPortal({
   const loadAdminData = useCallback(async () => {
     setLoading(true);
     try {
-      const [admSnap, enrSnap, lnkSnap] = await Promise.all([
+      const [admSnap, enrSnap, lnkSnap, usrSnap] = await Promise.all([
         getDocs(query(collection(db, 'admissions'), limit(50))),
         getDocs(query(collection(db, 'enrollments'), limit(50))),
         getDocs(query(collection(db, 'guardianLinks'), limit(50))),
+        getDocs(query(collection(db, 'users'), limit(100))),
       ]);
       setAdmissions(admSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Admission, 'id'>) })));
       setEnrollments(enrSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Enrollment, 'id'>) })));
       setLinks(lnkSnap.docs.map((d) => d.data() as GuardianLink));
+      setProfiles(usrSnap.docs.map((d) => d.data() as UserProfile));
     } catch (err) {
       handleFirestoreError(err, OperationType.LIST, 'admin-portal');
     } finally {
@@ -419,6 +424,7 @@ export function AdminPortal({
     { id: 'batches', label: 'Batches' },
     { id: 'attendance', label: 'Enrollments & Attendance' },
     { id: 'links', label: 'Guardian Links' },
+    { id: 'users', label: `Profiles (${profiles.length})` },
     { id: 'notices', label: 'Notices' },
   ];
 
@@ -757,6 +763,44 @@ export function AdminPortal({
               </div>
             ))
           )}
+        </div>
+      ) : tab === 'users' ? (
+        <div className={`overflow-x-auto ${cardCls}`}>
+          <table className="w-full text-left border-collapse min-w-[700px]">
+            <thead>
+              <tr className={theadRowCls}>
+                <th className="py-3 px-4">Member</th>
+                <th className="py-3 px-4">Email</th>
+                <th className="py-3 px-4">Phone</th>
+                <th className="py-3 px-4">Student Code</th>
+                <th className="py-3 px-4 text-right">Portal Role</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-200 dark:divide-slate-800 text-sm">
+              {profiles.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="py-6 px-4 text-center text-slate-500 dark:text-slate-400">
+                    No registered member profiles yet.
+                  </td>
+                </tr>
+              ) : (
+                profiles.map((p) => (
+                  <tr key={p.uid} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                    <td className="py-3 px-4">
+                      <div className="flex items-center gap-2.5">
+                        <ProfileAvatar name={p.displayName || p.email} size="sm" />
+                        <span className="font-semibold text-slate-900 dark:text-white">{p.displayName}</span>
+                      </div>
+                    </td>
+                    <td className="py-3 px-4 text-slate-600 dark:text-slate-300">{p.email}</td>
+                    <td className="py-3 px-4 text-slate-600 dark:text-slate-300">{p.phone || '—'}</td>
+                    <td className="py-3 px-4 font-mono text-xs text-sky-700 dark:text-[#00d4ff]">{p.studentCode || '—'}</td>
+                    <td className="py-3 px-4 text-right font-medium capitalize text-slate-700 dark:text-slate-200">{p.role}</td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">

@@ -168,7 +168,13 @@ function SkyVonApp() {
       if (cred.user.emailVerified && cred.user.email === BOOTSTRAPPED_ADMIN_EMAIL) {
         setPortalTab('admin');
       } else {
-        setPortalTab('student');
+        try {
+          const userSnap = await getDoc(doc(db, 'users', cred.user.uid));
+          const savedRole = userSnap.exists() ? (userSnap.data() as UserProfile).role : 'student';
+          setPortalTab(savedRole === 'guardian' ? 'guardian' : 'student');
+        } catch {
+          setPortalTab('student');
+        }
       }
       setView('portal');
     } catch (err) {
@@ -209,11 +215,11 @@ function SkyVonApp() {
 
   function handleOpenPortal(tab?: PortalTab) {
     if (tab === 'admin' && !isAdmin) {
-      setPortalTab('student');
+      setPortalTab(profile?.role === 'guardian' ? 'guardian' : 'student');
     } else if (tab) {
       setPortalTab(tab);
     } else {
-      setPortalTab(isAdmin ? 'admin' : 'student');
+      setPortalTab(isAdmin ? 'admin' : profile?.role === 'guardian' ? 'guardian' : 'student');
     }
     setView('portal');
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -238,6 +244,7 @@ function SkyVonApp() {
         batches={batches}
         notices={notices}
         onTabChange={setPortalTab}
+        onProfileUpdated={setProfile}
         onBackHome={() => handleNavigatePage('home')}
         onSignOut={() => void handleSignOut()}
         onRefreshPublic={loadPublicCatalog}
@@ -253,6 +260,7 @@ function SkyVonApp() {
         lang={lang}
         activePage={publicPage}
         isSignedIn={Boolean(user)}
+        userName={profile?.displayName || user?.displayName || ''}
         signingIn={signingIn}
         onNavigatePage={handleNavigatePage}
         onOpenPortal={() => handleOpenPortal()}
