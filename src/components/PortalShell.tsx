@@ -1,20 +1,23 @@
-import { ArrowLeft, GraduationCap, LogOut, ShieldCheck, UserCircle2, Users } from 'lucide-react';
+import { ArrowLeft, BookOpenCheck, GraduationCap, LogOut, ShieldCheck, UserCircle2, Users } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import { SKYVON_LOGO } from '../lib/seed-data';
-import type { Batch, Course, Notice, UserProfile } from '../lib/types';
+import type { Batch, Course, Instructor, Notice, UserProfile } from '../lib/types';
 import { AdminPortal } from './AdminPortal';
 import { GuardianPortal } from './GuardianPortal';
+import { InstructorPortal } from './InstructorPortal';
 import { ProfileAvatar } from './ProfileAvatar';
 import { ProfilePanel } from './ProfilePanel';
 import { StudentPortal } from './StudentPortal';
 import { ThemeToggle, type Theme } from './ThemeToggle';
 
-export type PortalTab = 'student' | 'guardian' | 'admin' | 'profile';
+export type PortalTab = 'student' | 'guardian' | 'instructor' | 'admin' | 'profile';
 
 interface PortalShellProps {
   user: User;
   profile: UserProfile | null;
   isAdmin: boolean;
+  isInstructor: boolean;
+  instructorRecord: Instructor | null;
   activeTab: PortalTab;
   courses: Course[];
   batches: Batch[];
@@ -23,6 +26,7 @@ interface PortalShellProps {
   onThemeChange: (theme: Theme) => void;
   onTabChange: (tab: PortalTab) => void;
   onProfileUpdated: (updated: UserProfile) => void;
+  onInstructorUpdated: (updated: Instructor | null) => void;
   onBackHome: () => void;
   onSignOut: () => void;
   onRefreshPublic: () => Promise<void>;
@@ -32,6 +36,8 @@ export function PortalShell({
   user,
   profile,
   isAdmin,
+  isInstructor,
+  instructorRecord,
   activeTab,
   courses,
   batches,
@@ -40,6 +46,7 @@ export function PortalShell({
   onThemeChange,
   onTabChange,
   onProfileUpdated,
+  onInstructorUpdated,
   onBackHome,
   onSignOut,
   onRefreshPublic,
@@ -53,13 +60,20 @@ export function PortalShell({
   const shortName = fullName.split(/\s+/)[0] || fullName;
   const roleLabel = isAdmin
     ? 'Admin'
-    : profile?.role === 'guardian'
-      ? 'Guardian'
-      : 'Student';
+    : isInstructor
+      ? 'Instructor'
+      : profile?.role === 'guardian'
+        ? 'Guardian'
+        : 'Student';
+
+  const canAccessInstructor = isInstructor || isAdmin;
 
   const navItems: Array<{ id: PortalTab; label: string; icon: typeof GraduationCap }> = [
     { id: 'student', label: 'Student Portal', icon: GraduationCap },
     { id: 'guardian', label: 'Guardian Portal', icon: Users },
+    ...(canAccessInstructor
+      ? [{ id: 'instructor' as PortalTab, label: 'Instructor Portal', icon: BookOpenCheck }]
+      : []),
     { id: 'profile', label: 'My Profile', icon: UserCircle2 },
     ...(isAdmin ? [{ id: 'admin' as PortalTab, label: 'Admin Workspace', icon: ShieldCheck }] : []),
   ];
@@ -67,11 +81,13 @@ export function PortalShell({
   const currentLabel =
     activeTab === 'admin'
       ? 'Admin Workspace'
-      : activeTab === 'guardian'
-        ? 'Guardian Portal'
-        : activeTab === 'profile'
-          ? 'My Profile'
-          : 'Student Portal';
+      : activeTab === 'instructor'
+        ? 'Instructor Portal'
+        : activeTab === 'guardian'
+          ? 'Guardian Portal'
+          : activeTab === 'profile'
+            ? 'My Profile'
+            : 'Student Portal';
 
   return (
     <div className="min-h-screen bg-[#f6f9fc] dark:bg-[#07111f] text-slate-900 dark:text-slate-100 flex flex-col lg:flex-row transition-colors duration-200">
@@ -202,7 +218,11 @@ export function PortalShell({
               user={user}
               profile={profile}
               isAdmin={isAdmin}
+              isInstructor={isInstructor}
+              instructorRecord={instructorRecord}
               onProfileUpdated={onProfileUpdated}
+              onInstructorUpdated={onInstructorUpdated}
+              onOpenInstructorPortal={() => onTabChange('instructor')}
               onRoleNavigate={(newRole) => onTabChange(newRole)}
             />
           ) : activeTab === 'admin' && isAdmin ? (
@@ -212,6 +232,16 @@ export function PortalShell({
               batches={batches}
               notices={notices}
               onRefreshPublic={onRefreshPublic}
+            />
+          ) : activeTab === 'instructor' && canAccessInstructor ? (
+            <InstructorPortal
+              user={user}
+              profile={profile}
+              instructorRecord={instructorRecord}
+              batches={batches}
+              notices={notices}
+              onRefreshPublic={onRefreshPublic}
+              onOpenProfile={() => onTabChange('profile')}
             />
           ) : activeTab === 'guardian' ? (
             <GuardianPortal

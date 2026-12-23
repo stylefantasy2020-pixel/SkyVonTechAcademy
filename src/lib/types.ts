@@ -13,6 +13,17 @@ export type AttendanceStatus = 'present' | 'absent' | 'late';
 export type BatchStatus = 'open' | 'running' | 'completed';
 export type NoticeAudience = 'all' | 'students' | 'guardians';
 export type GuardianLinkStatus = 'open' | 'pending' | 'approved' | 'revoked';
+export type InstructorStatus = 'pending' | 'approved' | 'suspended';
+
+export interface Instructor {
+  uid: string;
+  displayName: string;
+  email: string;
+  specialization: string;
+  status: InstructorStatus;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
 
 export interface UserProfile {
   uid: string;
@@ -209,6 +220,10 @@ export const noticeInputSchema = z.object({
   bodyBn: z.string().trim().max(800),
   audience: z.enum(['all', 'students', 'guardians']),
   batchCode: z.string().trim().max(32),
+});
+
+export const instructorRequestSchema = z.object({
+  specialization: z.string().trim().max(120),
 });
 
 export function generateStudentCode(uid: string): string {

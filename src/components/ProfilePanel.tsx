@@ -1,16 +1,20 @@
-import { doc, getDoc, serverTimestamp, updateDoc } from 'firebase/firestore';
-import { Check, Copy, Mail, Phone, ShieldCheck, UserCheck } from 'lucide-react';
+import { doc, getDoc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
+import { BookOpenCheck, Check, Copy, Mail, Phone, ShieldCheck, UserCheck } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import type { User } from 'firebase/auth';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
-import type { Language, UserProfile, UserRole } from '../lib/types';
+import { instructorRequestSchema, type Instructor, type Language, type UserProfile, type UserRole } from '../lib/types';
 import { ProfileAvatar } from './ProfileAvatar';
 
 interface ProfilePanelProps {
   user: User;
   profile: UserProfile | null;
   isAdmin: boolean;
+  isInstructor: boolean;
+  instructorRecord: Instructor | null;
   onProfileUpdated: (updated: UserProfile) => void;
+  onInstructorUpdated: (updated: Instructor | null) => void;
+  onOpenInstructorPortal?: () => void;
   onRoleNavigate?: (role: UserRole) => void;
 }
 
@@ -22,7 +26,11 @@ export function ProfilePanel({
   user,
   profile,
   isAdmin,
+  isInstructor,
+  instructorRecord,
   onProfileUpdated,
+  onInstructorUpdated,
+  onOpenInstructorPortal,
   onRoleNavigate,
 }: ProfilePanelProps) {
   const [displayName, setDisplayName] = useState(
@@ -36,6 +44,10 @@ export function ProfilePanel({
   const [savedMsg, setSavedMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [copied, setCopied] = useState(false);
+
+  const [specialization, setSpecialization] = useState(instructorRecord?.specialization || '');
+  const [reqBusy, setReqBusy] = useState(false);
+  const [reqMsg, setReqMsg] = useState('');
 
   useEffect(() => {
     setDisplayName(profile?.displayName || user.displayName || user.email?.split('@')[0] || '');
@@ -51,7 +63,49 @@ export function ProfilePanel({
     'Member'
   ).trim();
   const studentCode = profile?.studentCode || '';
-  const roleLabel = isAdmin ? 'Admin' : role === 'guardian' ? 'Guardian' : 'Student';
+  const roleLabel = isAdmin
+    ? 'Admin'
+    : isInstructor
+      ? 'Approved Instructor'
+      : role === 'guardian'
+        ? 'Guardian'
+        : 'Student';
+
+  async function handleRequestInstructor(e: FormEvent) {
+    e.preventDefault();
+    setReqMsg('');
+    if (!user.email) {
+      setReqMsg('A verified Google email is required to request instructor access.');
+      return;
+    }
+    const parsed = instructorRequestSchema.safeParse({ specialization });
+    if (!parsed.success) {
+      setReqMsg(parsed.error.issues[0]?.message || 'Specialization must be under 120 characters.');
+      return;
+    }
+
+    setReqBusy(true);
+    try {
+      const ref = doc(db, 'instructors', user.uid);
+      await setDoc(ref, {
+        uid: user.uid,
+        displayName: effectiveName.slice(0, 100),
+        email: user.email,
+        specialization: parsed.data.specialization,
+        status: 'pending',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      const snap = await getDoc(ref);
+      if (snap.exists()) onInstructorUpdated(snap.data() as Instructor);
+      setReqMsg('Request sent! Once the admin approves your account, the Instructor Portal will unlock.');
+    } catch (err) {
+      setReqMsg('Could not submit request. Please make sure your email is verified and try again.');
+      handleFirestoreError(err, OperationType.CREATE, `instructors/${user.uid}`);
+    } finally {
+      setReqBusy(false);
+    }
+  }
 
   function handleCopyCode() {
     if (!studentCode) return;
@@ -250,6 +304,72 @@ export function ProfilePanel({
           </button>
         </div>
       </form>
+
+      {/* Instructor Portal Access Card */}
+      {!isAdmin && (
+        <div className={`${cardCls} p-6 space-y-4`}>
+          <div className="flex items-start gap-3">
+            <BookOpenCheck className="w-5 h-5 text-sky-600 dark:text-[#00d4ff] shrink-0 mt-0.5" />
+            <div>
+              <h2 className="text-base font-semibold text-slate-900 dark:text-white">
+                Instructor Portal Access
+              </h2>
+              <p className="text-sm text-slate-600 dark:text-slate-400 mt-0.5">
+                Teachers and mentors can request access here. After the academy admin approves your account, you can log in directly to the Instructor Portal.
+              </p>
+            </div>
+          </div>
+
+          {reqMsg && (
+            <div className="px-4 py-3 bg-sky-50 dark:bg-sky-950/60 border border-sky-200 dark:border-sky-800 rounded-lg text-sm text-sky-900 dark:text-sky-200">
+              {reqMsg}
+            </div>
+          )}
+
+          {isInstructor ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
+              <p className="text-sm text-emerald-700 dark:text-emerald-400 font-medium">
+                Approved Instructor ({instructorRecord?.specialization || 'Faculty'}) — access active.
+              </p>
+              {onOpenInstructorPortal && (
+                <button
+                  type="button"
+                  onClick={onOpenInstructorPortal}
+                  className="px-4 py-2 text-xs font-semibold text-[#0b1f3a] bg-[#00d4ff] rounded-lg hover:bg-[#4be0ff]"
+                >
+                  Open Instructor Portal
+                </button>
+              )}
+            </div>
+          ) : instructorRecord?.status === 'pending' ? (
+            <div className="px-4 py-3 bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 rounded-lg text-sm text-amber-900 dark:text-amber-200">
+              Your instructor request is <strong>pending admin approval</strong>. Once approved in Admin Workspace, your Instructor Portal tab will appear automatically.
+            </div>
+          ) : instructorRecord?.status === 'suspended' ? (
+            <div className="px-4 py-3 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 rounded-lg text-sm text-rose-800 dark:text-rose-200">
+              Your instructor access is currently suspended. Please contact the SkyVon academy admin.
+            </div>
+          ) : (
+            <form onSubmit={handleRequestInstructor} className="flex flex-col sm:flex-row gap-3 pt-2">
+              <input
+                type="text"
+                maxLength={120}
+                value={specialization}
+                onChange={(e) => setSpecialization(e.target.value)}
+                placeholder="Your teaching area (e.g. Web Development, Robotics)"
+                className={`flex-1 ${inputCls}`}
+              />
+              <button
+                type="submit"
+                disabled={reqBusy}
+                className="px-5 py-2.5 text-sm font-semibold text-[#0b1f3a] bg-[#00d4ff] rounded-lg hover:bg-[#4be0ff] disabled:opacity-50 whitespace-nowrap shrink-0"
+              >
+                {reqBusy ? 'Sending...' : 'Request Instructor Access'}
+              </button>
+            </form>
+          )}
+        </div>
+      )}
     </div>
   );
 }

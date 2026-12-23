@@ -176,12 +176,31 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["linkCode", "studentUid", "studentName", "guardianUid", "guardianName", "status", "createdAt", "updatedAt"]
+    },
+    "Instructor": {
+      "title": "Instructor",
+      "description": "Instructor access record requiring explicit admin approval before portal access is granted.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "specialization": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["pending", "approved", "suspended"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "specialization", "status", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
     "/admins/{uid}": {
       "schema": { "$ref": "#/entities/Admin" },
       "description": "Explicit admin allowlist documents."
+    },
+    "/instructors/{uid}": {
+      "schema": { "$ref": "#/entities/Instructor" },
+      "description": "Instructor portal access requests and admin-approved instructor records."
     },
     "/users/{uid}": {
       "schema": { "$ref": "#/entities/UserProfile" },
@@ -193,7 +212,7 @@
     },
     "/batches/{batchId}": {
       "schema": { "$ref": "#/entities/Batch" },
-      "description": "Publicly readable hybrid, offline, and online batches."
+      "description": "Publicly readable hybrid, offline, and online batches; approved instructors may update meeting links and next class label."
     },
     "/admissions/{admissionId}": {
       "schema": { "$ref": "#/entities/Admission" },
@@ -201,15 +220,15 @@
     },
     "/enrollments/{enrollmentId}": {
       "schema": { "$ref": "#/entities/Enrollment" },
-      "description": "Student batch enrollments readable by student, linked guardian, and admin."
+      "description": "Student batch enrollments readable by student, linked guardian, approved instructor, and admin."
     },
     "/attendance/{attendanceId}": {
       "schema": { "$ref": "#/entities/AttendanceRecord" },
-      "description": "Hybrid class attendance records readable by student, linked guardian, and admin."
+      "description": "Hybrid class attendance records readable by student, linked guardian, approved instructor, and admin; writable by admin and approved instructor."
     },
     "/notices/{noticeId}": {
       "schema": { "$ref": "#/entities/Notice" },
-      "description": "Academy notices readable publicly and managed by admin."
+      "description": "Academy notices readable publicly and created by admin or approved instructor."
     },
     "/guardianLinks/{linkCode}": {
       "schema": { "$ref": "#/entities/GuardianLink" },

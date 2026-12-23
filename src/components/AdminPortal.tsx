@@ -1,7 +1,9 @@
 import {
   addDoc,
   collection,
+  deleteDoc,
   doc,
+  getDoc,
   getDocs,
   limit,
   query,
@@ -30,13 +32,15 @@ import {
   type Enrollment,
   type FeeStatus,
   type GuardianLink,
+  type Instructor,
+  type InstructorStatus,
   type Notice,
   type NoticeAudience,
   type UserProfile,
 } from '../lib/types';
 import { ProfileAvatar } from './ProfileAvatar';
 
-type AdminTab = 'overview' | 'users' | 'admissions' | 'batches' | 'attendance' | 'links' | 'notices';
+type AdminTab = 'overview' | 'instructors' | 'users' | 'admissions' | 'batches' | 'attendance' | 'links' | 'notices';
 
 interface AdminPortalProps {
   user: User;
@@ -62,6 +66,7 @@ export function AdminPortal({
   const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
   const [links, setLinks] = useState<GuardianLink[]>([]);
   const [profiles, setProfiles] = useState<UserProfile[]>([]);
+  const [instructors, setInstructors] = useState<Instructor[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [statusMsg, setStatusMsg] = useState('');
@@ -93,16 +98,18 @@ export function AdminPortal({
   const loadAdminData = useCallback(async () => {
     setLoading(true);
     try {
-      const [admSnap, enrSnap, lnkSnap, usrSnap] = await Promise.all([
+      const [admSnap, enrSnap, lnkSnap, usrSnap, insSnap] = await Promise.all([
         getDocs(query(collection(db, 'admissions'), limit(50))),
         getDocs(query(collection(db, 'enrollments'), limit(50))),
         getDocs(query(collection(db, 'guardianLinks'), limit(50))),
         getDocs(query(collection(db, 'users'), limit(100))),
+        getDocs(query(collection(db, 'instructors'), limit(100))),
       ]);
       setAdmissions(admSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Admission, 'id'>) })));
       setEnrollments(enrSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Enrollment, 'id'>) })));
       setLinks(lnkSnap.docs.map((d) => d.data() as GuardianLink));
       setProfiles(usrSnap.docs.map((d) => d.data() as UserProfile));
+      setInstructors(insSnap.docs.map((d) => d.data() as Instructor));
     } catch (err) {
       handleFirestoreError(err, OperationType.LIST, 'admin-portal');
     } finally {
@@ -125,41 +132,66 @@ export function AdminPortal({
   async function handleSeedAcademyData() {
     setBusy(true);
     setStatusMsg('');
+    let currentStep = 'courses';
     try {
-      const batchCourses = writeBatch(db);
-      for (const c of INITIAL_COURSES) {
-        const { id, ...rest } = c;
-        batchCourses.set(doc(db, 'courses', id), {
-          ...rest,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      }
-      await batchCourses.commit();
+      const courseChecks = await Promise.all(
+        INITIAL_COURSES.map(async (c) => ({ item: c, snap: await getDoc(doc(db, 'courses', c.id)) })),
+      );
+      const missingCourses = courseChecks.filter((x) => !x.snap.exists()).map((x) => x.item);
 
-      const batchMeta = writeBatch(db);
-      for (const b of INITIAL_BATCHES) {
-        const { id, ...rest } = b;
-        batchMeta.set(doc(db, 'batches', id), {
-          ...rest,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
+      if (missingCourses.length > 0) {
+        const batchCourses = writeBatch(db);
+        for (const c of missingCourses) {
+          const { id, ...rest } = c;
+          batchCourses.set(doc(db, 'courses', id), {
+            ...rest,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        }
+        await batchCourses.commit();
       }
-      for (const n of INITIAL_NOTICES) {
-        const { id, ...rest } = n;
-        batchMeta.set(doc(db, 'notices', id), {
-          ...rest,
-          authorUid: user.uid,
-          createdAt: serverTimestamp(),
-        });
+
+      currentStep = 'batches/notices';
+      const [batchChecks, noticeChecks] = await Promise.all([
+        Promise.all(INITIAL_BATCHES.map(async (b) => ({ item: b, snap: await getDoc(doc(db, 'batches', b.id)) }))),
+        Promise.all(INITIAL_NOTICES.map(async (n) => ({ item: n, snap: await getDoc(doc(db, 'notices', n.id)) }))),
+      ]);
+      const missingBatches = batchChecks.filter((x) => !x.snap.exists()).map((x) => x.item);
+      const missingNotices = noticeChecks.filter((x) => !x.snap.exists()).map((x) => x.item);
+
+      if (missingBatches.length > 0 || missingNotices.length > 0) {
+        const batchMeta = writeBatch(db);
+        for (const b of missingBatches) {
+          const { id, ...rest } = b;
+          batchMeta.set(doc(db, 'batches', id), {
+            ...rest,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        }
+        for (const n of missingNotices) {
+          const { id, ...rest } = n;
+          batchMeta.set(doc(db, 'notices', id), {
+            ...rest,
+            authorUid: user.uid,
+            createdAt: serverTimestamp(),
+          });
+        }
+        await batchMeta.commit();
       }
-      await batchMeta.commit();
 
       await onRefreshPublic();
-      setStatusMsg('Initialized 6 SkyVon courses, 4 hybrid batches, and 2 academy notices.');
+      if (missingCourses.length === 0 && missingBatches.length === 0 && missingNotices.length === 0) {
+        setStatusMsg('All SkyVon courses, batches, and notices are already initialized.');
+      } else {
+        setStatusMsg(
+          `Initialized ${missingCourses.length} course(s), ${missingBatches.length} hybrid batch(es), and ${missingNotices.length} notice(s).`,
+        );
+      }
     } catch (err) {
-      handleFirestoreError(err, OperationType.WRITE, 'seed-academy');
+      setStatusMsg('Unable to initialize demo data. Please check your admin permissions and try again.');
+      handleFirestoreError(err, OperationType.WRITE, `seed-academy/${currentStep}`);
     } finally {
       setBusy(false);
     }
@@ -257,6 +289,11 @@ export function AdminPortal({
     setBusy(true);
     try {
       const id = `batch-${parsed.data.batchCode.toLowerCase()}`;
+      const existingBatch = await getDoc(doc(db, 'batches', id));
+      if (existingBatch.exists()) {
+        setStatusMsg(`Batch ${parsed.data.batchCode} already exists. Choose a different batch code.`);
+        return;
+      }
       await setDoc(doc(db, 'batches', id), {
         ...parsed.data,
         createdAt: serverTimestamp(),
@@ -418,12 +455,74 @@ export function AdminPortal({
     }
   }
 
+  async function handleSetInstructorStatus(inst: Instructor, nextStatus: InstructorStatus) {
+    setBusy(true);
+    setStatusMsg('');
+    try {
+      await updateDoc(doc(db, 'instructors', inst.uid), {
+        status: nextStatus,
+        updatedAt: serverTimestamp(),
+      });
+      await loadAdminData();
+      setStatusMsg(`${inst.displayName} is now ${nextStatus}.`);
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `instructors/${inst.uid}`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handlePromoteToInstructor(profile: UserProfile) {
+    setBusy(true);
+    setStatusMsg('');
+    try {
+      const existing = instructors.find((i) => i.uid === profile.uid);
+      if (existing) {
+        await updateDoc(doc(db, 'instructors', profile.uid), {
+          status: 'approved',
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        await setDoc(doc(db, 'instructors', profile.uid), {
+          uid: profile.uid,
+          displayName: profile.displayName || profile.email.split('@')[0],
+          email: profile.email,
+          specialization: 'Faculty Instructor',
+          status: 'approved',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+      await loadAdminData();
+      setStatusMsg(`${profile.displayName} approved for Instructor Portal access.`);
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, `instructors/${profile.uid}`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleRemoveInstructor(inst: Instructor) {
+    setBusy(true);
+    setStatusMsg('');
+    try {
+      await deleteDoc(doc(db, 'instructors', inst.uid));
+      await loadAdminData();
+      setStatusMsg(`Removed instructor access for ${inst.displayName}.`);
+    } catch (err) {
+      handleFirestoreError(err, OperationType.DELETE, `instructors/${inst.uid}`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const tabs: Array<{ id: AdminTab; label: string }> = [
     { id: 'overview', label: 'Overview' },
     { id: 'admissions', label: `Admissions (${admissions.length})` },
     { id: 'batches', label: 'Batches' },
     { id: 'attendance', label: 'Enrollments & Attendance' },
     { id: 'links', label: 'Guardian Links' },
+    { id: 'instructors', label: `Instructors (${instructors.length})` },
     { id: 'users', label: `Profiles (${profiles.length})` },
     { id: 'notices', label: 'Notices' },
   ];
@@ -764,40 +863,128 @@ export function AdminPortal({
             ))
           )}
         </div>
+      ) : tab === 'instructors' ? (
+        <div className="space-y-6">
+          <div className={`${cardCls} divide-y divide-slate-200 dark:divide-slate-800`}>
+            {instructors.length === 0 ? (
+              <div className="p-6 text-sm text-slate-500 dark:text-slate-400">
+                No instructor requests yet. Teachers can request access from their <strong>My Profile</strong> page, or you can approve any user from the <strong>Profiles</strong> tab.
+              </div>
+            ) : (
+              instructors.map((inst) => (
+                <div key={inst.uid} className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <ProfileAvatar name={inst.displayName || inst.email} size="md" />
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-slate-900 dark:text-white truncate">
+                        {inst.displayName}
+                      </p>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                        {inst.email} · {inst.specialization || 'Faculty'}
+                      </p>
+                      <p
+                        className={`text-xs font-medium capitalize mt-0.5 ${
+                          inst.status === 'approved'
+                            ? 'text-emerald-700 dark:text-emerald-400'
+                            : inst.status === 'pending'
+                              ? 'text-amber-700 dark:text-amber-400'
+                              : 'text-rose-700 dark:text-rose-400'
+                        }`}
+                      >
+                        Status: {inst.status}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    {inst.status !== 'approved' && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void handleSetInstructorStatus(inst, 'approved')}
+                        className="px-3.5 py-1.5 text-xs font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700 disabled:opacity-50"
+                      >
+                        Approve Instructor
+                      </button>
+                    )}
+                    {inst.status === 'approved' && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void handleSetInstructorStatus(inst, 'suspended')}
+                        className="px-3 py-1.5 text-xs font-medium text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60 rounded-lg hover:bg-amber-100 disabled:opacity-50"
+                      >
+                        Suspend
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void handleRemoveInstructor(inst)}
+                      className="px-3 py-1.5 text-xs font-medium text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/60 rounded-lg hover:bg-rose-100 disabled:opacity-50"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
       ) : tab === 'users' ? (
         <div className={`overflow-x-auto ${cardCls}`}>
-          <table className="w-full text-left border-collapse min-w-[700px]">
+          <table className="w-full text-left border-collapse min-w-[780px]">
             <thead>
               <tr className={theadRowCls}>
                 <th className="py-3 px-4">Member</th>
                 <th className="py-3 px-4">Email</th>
                 <th className="py-3 px-4">Phone</th>
                 <th className="py-3 px-4">Student Code</th>
-                <th className="py-3 px-4 text-right">Portal Role</th>
+                <th className="py-3 px-4">Role</th>
+                <th className="py-3 px-4 text-right">Instructor Access</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200 dark:divide-slate-800 text-sm">
               {profiles.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="py-6 px-4 text-center text-slate-500 dark:text-slate-400">
+                  <td colSpan={6} className="py-6 px-4 text-center text-slate-500 dark:text-slate-400">
                     No registered member profiles yet.
                   </td>
                 </tr>
               ) : (
-                profiles.map((p) => (
-                  <tr key={p.uid} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
-                    <td className="py-3 px-4">
-                      <div className="flex items-center gap-2.5">
-                        <ProfileAvatar name={p.displayName || p.email} size="sm" />
-                        <span className="font-semibold text-slate-900 dark:text-white">{p.displayName}</span>
-                      </div>
-                    </td>
-                    <td className="py-3 px-4 text-slate-600 dark:text-slate-300">{p.email}</td>
-                    <td className="py-3 px-4 text-slate-600 dark:text-slate-300">{p.phone || '—'}</td>
-                    <td className="py-3 px-4 font-mono text-xs text-sky-700 dark:text-[#00d4ff]">{p.studentCode || '—'}</td>
-                    <td className="py-3 px-4 text-right font-medium capitalize text-slate-700 dark:text-slate-200">{p.role}</td>
-                  </tr>
-                ))
+                profiles.map((p) => {
+                  const instRecord = instructors.find((i) => i.uid === p.uid);
+                  return (
+                    <tr key={p.uid} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                      <td className="py-3 px-4">
+                        <div className="flex items-center gap-2.5">
+                          <ProfileAvatar name={p.displayName || p.email} size="sm" />
+                          <span className="font-semibold text-slate-900 dark:text-white">{p.displayName}</span>
+                        </div>
+                      </td>
+                      <td className="py-3 px-4 text-slate-600 dark:text-slate-300">{p.email}</td>
+                      <td className="py-3 px-4 text-slate-600 dark:text-slate-300">{p.phone || '—'}</td>
+                      <td className="py-3 px-4 font-mono text-xs text-sky-700 dark:text-[#00d4ff]">{p.studentCode || '—'}</td>
+                      <td className="py-3 px-4 font-medium capitalize text-slate-700 dark:text-slate-200">{p.role}</td>
+                      <td className="py-3 px-4 text-right whitespace-nowrap">
+                        {instRecord?.status === 'approved' ? (
+                          <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                            Approved Instructor
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void handlePromoteToInstructor(p)}
+                            className="px-3 py-1.5 text-xs font-semibold text-[#0b1f3a] bg-[#00d4ff] rounded-lg hover:bg-[#4be0ff] disabled:opacity-50"
+                          >
+                            {instRecord?.status === 'pending' ? 'Approve Request' : 'Make Instructor'}
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>

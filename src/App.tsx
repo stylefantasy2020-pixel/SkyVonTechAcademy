@@ -33,6 +33,7 @@ import {
   generateStudentCode,
   type Batch,
   type Course,
+  type Instructor,
   type Language,
   type Notice,
   type UserProfile,
@@ -43,6 +44,8 @@ function SkyVonApp() {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [instructorRecord, setInstructorRecord] = useState<Instructor | null>(null);
+  const isInstructor = Boolean(instructorRecord && instructorRecord.status === 'approved');
 
   const [view, setView] = useState<'public' | 'portal'>('public');
   const [publicPage, setPublicPage] = useState<PublicPage>('home');
@@ -106,6 +109,7 @@ function SkyVonApp() {
       if (!firebaseUser) {
         setProfile(null);
         setIsAdmin(false);
+        setInstructorRecord(null);
         setView('public');
         setAuthReady(true);
         return;
@@ -124,6 +128,13 @@ function SkyVonApp() {
         }
       }
       setIsAdmin(adminFlag);
+
+      try {
+        const instSnap = await getDoc(doc(db, 'instructors', firebaseUser.uid));
+        setInstructorRecord(instSnap.exists() ? (instSnap.data() as Instructor) : null);
+      } catch {
+        setInstructorRecord(null);
+      }
 
       try {
         const userRef = doc(db, 'users', firebaseUser.uid);
@@ -169,9 +180,18 @@ function SkyVonApp() {
         setPortalTab('admin');
       } else {
         try {
-          const userSnap = await getDoc(doc(db, 'users', cred.user.uid));
-          const savedRole = userSnap.exists() ? (userSnap.data() as UserProfile).role : 'student';
-          setPortalTab(savedRole === 'guardian' ? 'guardian' : 'student');
+          const [instSnap, userSnap] = await Promise.all([
+            getDoc(doc(db, 'instructors', cred.user.uid)),
+            getDoc(doc(db, 'users', cred.user.uid)),
+          ]);
+          const instData = instSnap.exists() ? (instSnap.data() as Instructor) : null;
+          setInstructorRecord(instData);
+          if (instData?.status === 'approved') {
+            setPortalTab('instructor');
+          } else {
+            const savedRole = userSnap.exists() ? (userSnap.data() as UserProfile).role : 'student';
+            setPortalTab(savedRole === 'guardian' ? 'guardian' : 'student');
+          }
         } catch {
           setPortalTab('student');
         }
@@ -215,11 +235,21 @@ function SkyVonApp() {
 
   function handleOpenPortal(tab?: PortalTab) {
     if (tab === 'admin' && !isAdmin) {
+      setPortalTab(isInstructor ? 'instructor' : profile?.role === 'guardian' ? 'guardian' : 'student');
+    } else if (tab === 'instructor' && !isInstructor && !isAdmin) {
       setPortalTab(profile?.role === 'guardian' ? 'guardian' : 'student');
     } else if (tab) {
       setPortalTab(tab);
     } else {
-      setPortalTab(isAdmin ? 'admin' : profile?.role === 'guardian' ? 'guardian' : 'student');
+      setPortalTab(
+        isAdmin
+          ? 'admin'
+          : isInstructor
+            ? 'instructor'
+            : profile?.role === 'guardian'
+              ? 'guardian'
+              : 'student',
+      );
     }
     setView('portal');
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -239,12 +269,15 @@ function SkyVonApp() {
         user={user}
         profile={profile}
         isAdmin={isAdmin}
+        isInstructor={isInstructor}
+        instructorRecord={instructorRecord}
         activeTab={portalTab}
         courses={courses}
         batches={batches}
         notices={notices}
         onTabChange={setPortalTab}
         onProfileUpdated={setProfile}
+        onInstructorUpdated={setInstructorRecord}
         onBackHome={() => handleNavigatePage('home')}
         onSignOut={() => void handleSignOut()}
         onRefreshPublic={loadPublicCatalog}
