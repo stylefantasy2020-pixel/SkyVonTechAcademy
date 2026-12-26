@@ -53,7 +53,24 @@ export function InstructorPortal({
   onRefreshPublic,
   onOpenProfile,
 }: InstructorPortalProps) {
-  const [tab, setTab] = useState<InstructorTab>('batches');
+  const validTabs: InstructorTab[] = ['batches', 'attendance', 'students', 'notices'];
+  const [tab, setTab] = useState<InstructorTab>(() => {
+    try {
+      const saved = sessionStorage.getItem('skyvon-instructor-tab') as InstructorTab | null;
+      if (saved && validTabs.includes(saved)) return saved;
+    } catch {
+      // ignore storage errors
+    }
+    return 'batches';
+  });
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem('skyvon-instructor-tab', tab);
+    } catch {
+      // ignore storage errors
+    }
+  }, [tab]);
   const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
   const [attendance, setAttendance] = useState<AttendanceRecord[]>([]);
   const [loading, setLoading] = useState(true);

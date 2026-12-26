@@ -11,6 +11,7 @@ import {
 } from 'firebase/firestore';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AboutPage } from './components/AboutPage';
+import { AcademyLoader } from './components/AcademyLoader';
 import { ContactPage } from './components/ContactPage';
 import { CoursesPage } from './components/CoursesPage';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -39,7 +40,37 @@ import {
   type UserProfile,
 } from './lib/types';
 
+const VALID_PUBLIC_PAGES: PublicPage[] = ['home', 'courses', 'about', 'team', 'projects', 'contact'];
+const VALID_PORTAL_TABS: PortalTab[] = ['student', 'guardian', 'instructor', 'admin', 'profile'];
+
+interface ParsedRoute {
+  view: 'public' | 'portal';
+  publicPage: PublicPage;
+  portalTab: PortalTab;
+}
+
+function parseRouteFromHash(hash: string): ParsedRoute {
+  const clean = hash.replace(/^#\/?/, '').split('?')[0].toLowerCase().trim();
+  if (clean.startsWith('portal')) {
+    const maybeTab = clean.split('/')[1] as PortalTab | undefined;
+    const portalTab: PortalTab =
+      maybeTab && VALID_PORTAL_TABS.includes(maybeTab) ? maybeTab : 'student';
+    return { view: 'portal', publicPage: 'home', portalTab };
+  }
+  if (clean && VALID_PUBLIC_PAGES.includes(clean as PublicPage)) {
+    return { view: 'public', publicPage: clean as PublicPage, portalTab: 'student' };
+  }
+  return { view: 'public', publicPage: 'home', portalTab: 'student' };
+}
+
+function buildHash(view: 'public' | 'portal', publicPage: PublicPage, portalTab: PortalTab): string {
+  if (view === 'portal') return `#/portal/${portalTab}`;
+  return `#/${publicPage}`;
+}
+
 function SkyVonApp() {
+  const initialRoute = useRef<ParsedRoute>(parseRouteFromHash(window.location.hash)).current;
+
   const [authReady, setAuthReady] = useState(false);
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
@@ -47,10 +78,18 @@ function SkyVonApp() {
   const [instructorRecord, setInstructorRecord] = useState<Instructor | null>(null);
   const isInstructor = Boolean(instructorRecord && instructorRecord.status === 'approved');
 
-  const [view, setView] = useState<'public' | 'portal'>('public');
-  const [publicPage, setPublicPage] = useState<PublicPage>('home');
-  const [portalTab, setPortalTab] = useState<PortalTab>('student');
-  const [lang, setLang] = useState<Language>('en');
+  const [view, setView] = useState<'public' | 'portal'>(initialRoute.view);
+  const [publicPage, setPublicPage] = useState<PublicPage>(initialRoute.publicPage);
+  const [portalTab, setPortalTab] = useState<PortalTab>(initialRoute.portalTab);
+  const [lang, setLang] = useState<Language>(() => {
+    try {
+      const saved = localStorage.getItem('skyvon-lang');
+      if (saved === 'bn' || saved === 'en') return saved;
+    } catch {
+      // ignore storage errors
+    }
+    return 'en';
+  });
   const [theme, setTheme] = useState<Theme>(() => {
     try {
       const saved = localStorage.getItem('skyvon-theme');
@@ -60,6 +99,49 @@ function SkyVonApp() {
     }
     return 'light';
   });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('skyvon-lang', lang);
+    } catch {
+      // ignore storage errors
+    }
+  }, [lang]);
+
+  // Keep URL hash synced with current page/portal tab so browser refresh & Back/Forward stay on the same page
+  useEffect(() => {
+    if (!authReady) return;
+    const nextHash = buildHash(view, publicPage, portalTab);
+    if (window.location.hash !== nextHash) {
+      window.location.hash = nextHash;
+    }
+  }, [authReady, view, publicPage, portalTab]);
+
+  useEffect(() => {
+    function handleHashChange() {
+      const parsed = parseRouteFromHash(window.location.hash);
+      if (parsed.view === 'portal') {
+        if (!user) {
+          setView('public');
+          setPublicPage('home');
+          return;
+        }
+        if (parsed.portalTab === 'admin' && !isAdmin) {
+          setPortalTab(isInstructor ? 'instructor' : profile?.role === 'guardian' ? 'guardian' : 'student');
+        } else if (parsed.portalTab === 'instructor' && !isInstructor && !isAdmin) {
+          setPortalTab(profile?.role === 'guardian' ? 'guardian' : 'student');
+        } else {
+          setPortalTab(parsed.portalTab);
+        }
+        setView('portal');
+      } else {
+        setView('public');
+        setPublicPage(parsed.publicPage);
+      }
+    }
+    window.addEventListener('hashchange', handleHashChange);
+    return () => window.removeEventListener('hashchange', handleHashChange);
+  }, [user, isAdmin, isInstructor, profile]);
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', theme === 'dark');
@@ -129,18 +211,23 @@ function SkyVonApp() {
       }
       setIsAdmin(adminFlag);
 
+      let instData: Instructor | null = null;
       try {
         const instSnap = await getDoc(doc(db, 'instructors', firebaseUser.uid));
-        setInstructorRecord(instSnap.exists() ? (instSnap.data() as Instructor) : null);
+        instData = instSnap.exists() ? (instSnap.data() as Instructor) : null;
+        setInstructorRecord(instData);
       } catch {
         setInstructorRecord(null);
       }
 
+      let resolvedRole: UserProfile['role'] = 'student';
       try {
         const userRef = doc(db, 'users', firebaseUser.uid);
         const snap = await getDoc(userRef);
         if (snap.exists()) {
-          setProfile(snap.data() as UserProfile);
+          const loaded = snap.data() as UserProfile;
+          setProfile(loaded);
+          resolvedRole = loaded.role;
         } else if (firebaseUser.email && firebaseUser.emailVerified) {
           const newProfile = {
             uid: firebaseUser.uid,
@@ -157,11 +244,28 @@ function SkyVonApp() {
           };
           await setDoc(userRef, newProfile);
           const created = await getDoc(userRef);
-          if (created.exists()) setProfile(created.data() as UserProfile);
+          if (created.exists()) {
+            const loaded = created.data() as UserProfile;
+            setProfile(loaded);
+            resolvedRole = loaded.role;
+          }
         }
       } catch (err) {
         handleFirestoreError(err, OperationType.GET, `users/${firebaseUser.uid}`);
       } finally {
+        // Respect requested portal tab from URL hash if user is authorized for it
+        const requested = parseRouteFromHash(window.location.hash);
+        if (requested.view === 'portal') {
+          const instructorApproved = instData?.status === 'approved';
+          if (requested.portalTab === 'admin' && !adminFlag) {
+            setPortalTab(instructorApproved ? 'instructor' : resolvedRole === 'guardian' ? 'guardian' : 'student');
+          } else if (requested.portalTab === 'instructor' && !instructorApproved && !adminFlag) {
+            setPortalTab(resolvedRole === 'guardian' ? 'guardian' : 'student');
+          } else {
+            setPortalTab(requested.portalTab);
+          }
+          setView('portal');
+        }
         setAuthReady(true);
       }
     });
@@ -256,11 +360,7 @@ function SkyVonApp() {
   }
 
   if (!authReady) {
-    return (
-      <div className="min-h-screen bg-[#f6f9fc] dark:bg-[#07111f] flex items-center justify-center">
-        <p className="text-sm text-slate-500 dark:text-slate-400">Loading SkyVon Tech Academy...</p>
-      </div>
-    );
+    return <AcademyLoader />;
   }
 
   if (view === 'portal' && user) {

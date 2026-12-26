@@ -1,5 +1,5 @@
 import { Menu, X } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Language } from '../lib/types';
 import { SKYVON_LOGO } from '../lib/seed-data';
 
@@ -27,6 +27,30 @@ export function PublicHeader({
   onSignIn,
 }: PublicHeaderProps) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const headerRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+
+    function handlePointerDown(event: PointerEvent) {
+      if (headerRef.current && !headerRef.current.contains(event.target as Node)) {
+        setMenuOpen(false);
+      }
+    }
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        setMenuOpen(false);
+      }
+    }
+
+    document.addEventListener('pointerdown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [menuOpen]);
   const firstName = userName.trim().split(/\s+/)[0] || '';
   const portalLabel = firstName
     ? `${firstName.slice(0, 14)} · ${lang === 'bn' ? 'পোর্টাল' : 'Portal'}`
@@ -48,7 +72,18 @@ export function PublicHeader({
   }
 
   return (
-    <header className="sticky top-0 z-40 bg-white/95 dark:bg-[#07111f]/95 backdrop-blur border-b border-slate-200 dark:border-slate-800 transition-colors duration-200">
+    <>
+      {menuOpen && (
+        <div
+          aria-hidden="true"
+          onClick={() => setMenuOpen(false)}
+          className="fixed inset-0 z-30 bg-slate-950/20 dark:bg-black/40 md:hidden animate-fade-in"
+        />
+      )}
+      <header
+        ref={headerRef}
+        className="sticky top-0 z-40 bg-white/95 dark:bg-[#07111f]/95 backdrop-blur border-b border-slate-200 dark:border-slate-800 transition-colors duration-200"
+      >
       <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between gap-8">
         {/* Zone 1: Brand wordmark + real SkyVon logo */}
         <button
@@ -157,5 +192,6 @@ export function PublicHeader({
         </div>
       )}
     </header>
+    </>
   );
 }

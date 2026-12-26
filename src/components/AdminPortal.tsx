@@ -61,7 +61,24 @@ export function AdminPortal({
   notices,
   onRefreshPublic,
 }: AdminPortalProps) {
-  const [tab, setTab] = useState<AdminTab>('overview');
+  const validTabs: AdminTab[] = ['overview', 'instructors', 'users', 'admissions', 'batches', 'attendance', 'links', 'notices'];
+  const [tab, setTab] = useState<AdminTab>(() => {
+    try {
+      const saved = sessionStorage.getItem('skyvon-admin-tab') as AdminTab | null;
+      if (saved && validTabs.includes(saved)) return saved;
+    } catch {
+      // ignore storage errors
+    }
+    return 'overview';
+  });
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem('skyvon-admin-tab', tab);
+    } catch {
+      // ignore storage errors
+    }
+  }, [tab]);
   const [admissions, setAdmissions] = useState<Admission[]>([]);
   const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
   const [links, setLinks] = useState<GuardianLink[]>([]);
