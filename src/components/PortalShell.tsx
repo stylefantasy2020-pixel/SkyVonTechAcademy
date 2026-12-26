@@ -26,7 +26,6 @@ interface PortalShellProps {
   onThemeChange: (theme: Theme) => void;
   onTabChange: (tab: PortalTab) => void;
   onProfileUpdated: (updated: UserProfile) => void;
-  onInstructorUpdated: (updated: Instructor | null) => void;
   onBackHome: () => void;
   onSignOut: () => void;
   onRefreshPublic: () => Promise<void>;
@@ -46,7 +45,6 @@ export function PortalShell({
   onThemeChange,
   onTabChange,
   onProfileUpdated,
-  onInstructorUpdated,
   onBackHome,
   onSignOut,
   onRefreshPublic,
@@ -220,8 +218,8 @@ export function PortalShell({
               isAdmin={isAdmin}
               isInstructor={isInstructor}
               instructorRecord={instructorRecord}
+              courses={courses}
               onProfileUpdated={onProfileUpdated}
-              onInstructorUpdated={onInstructorUpdated}
               onOpenInstructorPortal={() => onTabChange('instructor')}
               onRoleNavigate={(newRole) => onTabChange(newRole)}
             />
@@ -237,7 +235,9 @@ export function PortalShell({
             <InstructorPortal
               user={user}
               profile={profile}
+              isAdmin={isAdmin}
               instructorRecord={instructorRecord}
+              courses={courses}
               batches={batches}
               notices={notices}
               onRefreshPublic={onRefreshPublic}

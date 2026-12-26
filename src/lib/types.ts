@@ -13,13 +13,14 @@ export type AttendanceStatus = 'present' | 'absent' | 'late';
 export type BatchStatus = 'open' | 'running' | 'completed';
 export type NoticeAudience = 'all' | 'students' | 'guardians';
 export type GuardianLinkStatus = 'open' | 'pending' | 'approved' | 'revoked';
-export type InstructorStatus = 'pending' | 'approved' | 'suspended';
+export type InstructorStatus = 'approved' | 'suspended';
 
 export interface Instructor {
-  uid: string;
+  emailKey: string;
   displayName: string;
   email: string;
   specialization: string;
+  assignedCourseIds: string[];
   status: InstructorStatus;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
@@ -222,9 +223,16 @@ export const noticeInputSchema = z.object({
   batchCode: z.string().trim().max(32),
 });
 
-export const instructorRequestSchema = z.object({
+export const instructorCreateSchema = z.object({
+  email: z.string().trim().toLowerCase().email('Valid Gmail address required').max(160),
+  displayName: z.string().trim().min(1, 'Full name is required').max(100),
   specialization: z.string().trim().max(120),
+  assignedCourseIds: z.array(z.string().trim().min(1).max(128).regex(ID_REGEX)).min(1, 'Select at least one course').max(24),
 });
+
+export function emailToDocId(email: string): string {
+  return email.trim().toLowerCase().replace(/[^a-z0-9]/g, '_').slice(0, 128);
+}
 
 export function generateStudentCode(uid: string): string {
   const clean = uid.replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 4);

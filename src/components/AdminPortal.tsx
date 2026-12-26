@@ -21,7 +21,9 @@ import { INITIAL_BATCHES, INITIAL_COURSES, INITIAL_NOTICES } from '../lib/seed-d
 import {
   attendanceInputSchema,
   batchInputSchema,
+  emailToDocId,
   generateStudentCode,
+  instructorCreateSchema,
   noticeInputSchema,
   type Admission,
   type AdmissionStatus,
@@ -111,6 +113,14 @@ export function AdminPortal({
   const [nBodyBn, setNBodyBn] = useState('');
   const [nAudience, setNAudience] = useState<NoticeAudience>('all');
   const [nBatchCode, setNBatchCode] = useState('ALL');
+
+  // Create instructor by Gmail + multi-course assignment state
+  const [iEmail, setIEmail] = useState('');
+  const [iName, setIName] = useState('');
+  const [iSpec, setISpec] = useState('');
+  const [iCourseIds, setICourseIds] = useState<string[]>([]);
+  const [editingInstKey, setEditingInstKey] = useState('');
+  const [editInstCourseIds, setEditInstCourseIds] = useState<string[]>([]);
 
   const loadAdminData = useCallback(async () => {
     setLoading(true);
@@ -472,62 +482,121 @@ export function AdminPortal({
     }
   }
 
+  function toggleCourseSelection(list: string[], courseId: string): string[] {
+    return list.includes(courseId) ? list.filter((id) => id !== courseId) : [...list, courseId];
+  }
+
+  async function handleCreateInstructor(e: FormEvent) {
+    e.preventDefault();
+    setStatusMsg('');
+    const parsed = instructorCreateSchema.safeParse({
+      email: iEmail,
+      displayName: iName,
+      specialization: iSpec,
+      assignedCourseIds: iCourseIds,
+    });
+    if (!parsed.success) {
+      setStatusMsg(parsed.error.issues[0]?.message || 'Check instructor details and select at least one course.');
+      return;
+    }
+
+    const key = emailToDocId(parsed.data.email);
+    setBusy(true);
+    try {
+      const ref = doc(db, 'instructors', key);
+      const existingSnap = await getDoc(ref);
+      if (existingSnap.exists()) {
+        await updateDoc(ref, {
+          displayName: parsed.data.displayName,
+          specialization: parsed.data.specialization,
+          assignedCourseIds: parsed.data.assignedCourseIds,
+          status: 'approved',
+          updatedAt: serverTimestamp(),
+        });
+        setStatusMsg(`Updated instructor access for ${parsed.data.email} (${parsed.data.assignedCourseIds.length} course(s)).`);
+      } else {
+        await setDoc(ref, {
+          emailKey: key,
+          email: parsed.data.email,
+          displayName: parsed.data.displayName,
+          specialization: parsed.data.specialization,
+          assignedCourseIds: parsed.data.assignedCourseIds,
+          status: 'approved',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        setStatusMsg(`Created instructor ID for ${parsed.data.email} with ${parsed.data.assignedCourseIds.length} assigned course(s).`);
+      }
+      setIEmail('');
+      setIName('');
+      setISpec('');
+      setICourseIds([]);
+      await loadAdminData();
+    } catch (err) {
+      setStatusMsg('Could not create instructor. Please check the email and selected courses.');
+      handleFirestoreError(err, OperationType.WRITE, `instructors/${key}`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleSaveInstructorCourses(inst: Instructor) {
+    if (editInstCourseIds.length === 0) {
+      setStatusMsg('Select at least one course for the instructor.');
+      return;
+    }
+    setBusy(true);
+    setStatusMsg('');
+    try {
+      await updateDoc(doc(db, 'instructors', inst.emailKey), {
+        assignedCourseIds: editInstCourseIds,
+        updatedAt: serverTimestamp(),
+      });
+      setEditingInstKey('');
+      await loadAdminData();
+      setStatusMsg(`Updated assigned courses for ${inst.displayName}.`);
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `instructors/${inst.emailKey}`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function handleSetInstructorStatus(inst: Instructor, nextStatus: InstructorStatus) {
     setBusy(true);
     setStatusMsg('');
     try {
-      await updateDoc(doc(db, 'instructors', inst.uid), {
+      await updateDoc(doc(db, 'instructors', inst.emailKey), {
         status: nextStatus,
         updatedAt: serverTimestamp(),
       });
       await loadAdminData();
       setStatusMsg(`${inst.displayName} is now ${nextStatus}.`);
     } catch (err) {
-      handleFirestoreError(err, OperationType.UPDATE, `instructors/${inst.uid}`);
+      handleFirestoreError(err, OperationType.UPDATE, `instructors/${inst.emailKey}`);
     } finally {
       setBusy(false);
     }
   }
 
-  async function handlePromoteToInstructor(profile: UserProfile) {
-    setBusy(true);
-    setStatusMsg('');
-    try {
-      const existing = instructors.find((i) => i.uid === profile.uid);
-      if (existing) {
-        await updateDoc(doc(db, 'instructors', profile.uid), {
-          status: 'approved',
-          updatedAt: serverTimestamp(),
-        });
-      } else {
-        await setDoc(doc(db, 'instructors', profile.uid), {
-          uid: profile.uid,
-          displayName: profile.displayName || profile.email.split('@')[0],
-          email: profile.email,
-          specialization: 'Faculty Instructor',
-          status: 'approved',
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      }
-      await loadAdminData();
-      setStatusMsg(`${profile.displayName} approved for Instructor Portal access.`);
-    } catch (err) {
-      handleFirestoreError(err, OperationType.WRITE, `instructors/${profile.uid}`);
-    } finally {
-      setBusy(false);
-    }
+  function handlePrefillInstructorFromProfile(profile: UserProfile) {
+    setIEmail(profile.email);
+    setIName(profile.displayName || profile.email.split('@')[0]);
+    setISpec('');
+    setICourseIds([]);
+    setTab('instructors');
+    setStatusMsg(`Select one or more courses for ${profile.email} and click Create Instructor.`);
   }
 
   async function handleRemoveInstructor(inst: Instructor) {
     setBusy(true);
     setStatusMsg('');
     try {
-      await deleteDoc(doc(db, 'instructors', inst.uid));
+      await deleteDoc(doc(db, 'instructors', inst.emailKey));
       await loadAdminData();
       setStatusMsg(`Removed instructor access for ${inst.displayName}.`);
     } catch (err) {
-      handleFirestoreError(err, OperationType.DELETE, `instructors/${inst.uid}`);
+      handleFirestoreError(err, OperationType.DELETE, `instructors/${inst.emailKey}`);
     } finally {
       setBusy(false);
     }
@@ -882,69 +951,258 @@ export function AdminPortal({
         </div>
       ) : tab === 'instructors' ? (
         <div className="space-y-6">
+          {/* Admin Create Instructor by Gmail + Multi-Course Assignment */}
+          <form onSubmit={handleCreateInstructor} className={`${cardCls} p-6 space-y-4`}>
+            <div>
+              <h3 className="text-base font-semibold text-slate-900 dark:text-white">
+                Create Instructor ID by Gmail
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                Only Gmail accounts added here can access the Instructor Portal when they sign in. You can assign one or multiple courses at once.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <label className="space-y-1 block">
+                <span className="text-xs font-medium text-slate-700 dark:text-slate-300">Instructor Gmail</span>
+                <input
+                  type="email"
+                  required
+                  value={iEmail}
+                  onChange={(e) => setIEmail(e.target.value)}
+                  placeholder="teacher@gmail.com"
+                  className={inputCls}
+                />
+              </label>
+              <label className="space-y-1 block">
+                <span className="text-xs font-medium text-slate-700 dark:text-slate-300">Full Name</span>
+                <input
+                  type="text"
+                  required
+                  maxLength={100}
+                  value={iName}
+                  onChange={(e) => setIName(e.target.value)}
+                  placeholder="Instructor full name"
+                  className={inputCls}
+                />
+              </label>
+              <label className="space-y-1 block">
+                <span className="text-xs font-medium text-slate-700 dark:text-slate-300">Specialization (optional)</span>
+                <input
+                  type="text"
+                  maxLength={120}
+                  value={iSpec}
+                  onChange={(e) => setISpec(e.target.value)}
+                  placeholder="e.g. Web Development, Robotics"
+                  className={inputCls}
+                />
+              </label>
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Assign Courses ({iCourseIds.length} selected)
+                </span>
+                {courses.length > 0 && (
+                  <div className="flex items-center gap-3 text-xs">
+                    <button
+                      type="button"
+                      onClick={() => setICourseIds(courses.map((c) => c.id))}
+                      className="text-sky-700 dark:text-[#00d4ff] font-medium hover:underline"
+                    >
+                      Select All
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setICourseIds([])}
+                      className="text-slate-500 dark:text-slate-400 hover:underline"
+                    >
+                      Clear
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {courses.length === 0 ? (
+                <p className="text-xs text-amber-700 dark:text-amber-400">
+                  No courses found yet. Click <strong>Initialize SkyVon Demo Data</strong> above first.
+                </p>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                  {courses.map((c) => {
+                    const checked = iCourseIds.includes(c.id);
+                    return (
+                      <label
+                        key={c.id}
+                        className={`flex items-start gap-2.5 p-3 rounded-lg border cursor-pointer transition-colors ${
+                          checked
+                            ? 'bg-sky-50 dark:bg-[#00d4ff]/10 border-sky-400 dark:border-[#00d4ff]'
+                            : 'bg-slate-50 dark:bg-[#07111f] border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => setICourseIds((prev) => toggleCourseSelection(prev, c.id))}
+                          className="mt-0.5 accent-[#0b1f3a] dark:accent-[#00d4ff]"
+                        />
+                        <span className="min-w-0">
+                          <span className="block text-sm font-semibold text-slate-900 dark:text-white leading-snug">
+                            {c.title}
+                          </span>
+                          <span className="block text-[11px] text-slate-500 dark:text-slate-400 capitalize">
+                            {c.category} · {c.mode}
+                          </span>
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            <button
+              type="submit"
+              disabled={busy || courses.length === 0}
+              className="px-5 py-2.5 text-sm font-semibold text-[#0b1f3a] bg-[#00d4ff] rounded-lg hover:bg-[#4be0ff] disabled:opacity-50"
+            >
+              {busy ? 'Saving...' : 'Create Instructor'}
+            </button>
+          </form>
+
+          {/* Existing Instructors Directory */}
           <div className={`${cardCls} divide-y divide-slate-200 dark:divide-slate-800`}>
             {instructors.length === 0 ? (
               <div className="p-6 text-sm text-slate-500 dark:text-slate-400">
-                No instructor requests yet. Teachers can request access from their <strong>My Profile</strong> page, or you can approve any user from the <strong>Profiles</strong> tab.
+                No instructors added yet. Use the form above to add a Gmail and assign courses.
               </div>
             ) : (
-              instructors.map((inst) => (
-                <div key={inst.uid} className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <ProfileAvatar name={inst.displayName || inst.email} size="md" />
-                    <div className="min-w-0">
-                      <p className="text-sm font-semibold text-slate-900 dark:text-white truncate">
-                        {inst.displayName}
-                      </p>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                        {inst.email} · {inst.specialization || 'Faculty'}
-                      </p>
-                      <p
-                        className={`text-xs font-medium capitalize mt-0.5 ${
-                          inst.status === 'approved'
-                            ? 'text-emerald-700 dark:text-emerald-400'
-                            : inst.status === 'pending'
-                              ? 'text-amber-700 dark:text-amber-400'
-                              : 'text-rose-700 dark:text-rose-400'
-                        }`}
-                      >
-                        Status: {inst.status}
-                      </p>
-                    </div>
-                  </div>
+              instructors.map((inst) => {
+                const isEditingCourses = editingInstKey === inst.emailKey;
+                const assignedList = Array.isArray(inst.assignedCourseIds) ? inst.assignedCourseIds : [];
+                return (
+                  <div key={inst.emailKey} className="p-5 space-y-4">
+                    <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+                      <div className="flex items-start gap-3 min-w-0">
+                        <ProfileAvatar name={inst.displayName || inst.email} size="md" />
+                        <div className="min-w-0 space-y-1">
+                          <p className="text-sm font-semibold text-slate-900 dark:text-white truncate">
+                            {inst.displayName}
+                          </p>
+                          <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                            {inst.email} · {inst.specialization || 'Faculty'}
+                          </p>
+                          <p
+                            className={`text-xs font-medium capitalize ${
+                              inst.status === 'approved'
+                                ? 'text-emerald-700 dark:text-emerald-400'
+                                : 'text-rose-700 dark:text-rose-400'
+                            }`}
+                          >
+                            Status: {inst.status}
+                          </p>
+                          <div className="flex flex-wrap gap-1.5 pt-1">
+                            {assignedList.map((cid) => {
+                              const courseTitle = courses.find((c) => c.id === cid)?.title || cid;
+                              return (
+                                <span
+                                  key={cid}
+                                  className="px-2 py-0.5 text-[11px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 rounded"
+                                >
+                                  {courseTitle}
+                                </span>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      </div>
 
-                  <div className="flex flex-wrap items-center gap-2 shrink-0">
-                    {inst.status !== 'approved' && (
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => void handleSetInstructorStatus(inst, 'approved')}
-                        className="px-3.5 py-1.5 text-xs font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700 disabled:opacity-50"
-                      >
-                        Approve Instructor
-                      </button>
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (isEditingCourses) {
+                              setEditingInstKey('');
+                            } else {
+                              setEditingInstKey(inst.emailKey);
+                              setEditInstCourseIds(assignedList);
+                            }
+                          }}
+                          className="px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700"
+                        >
+                          {isEditingCourses ? 'Cancel' : 'Edit Courses'}
+                        </button>
+                        {inst.status === 'approved' ? (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void handleSetInstructorStatus(inst, 'suspended')}
+                            className="px-3 py-1.5 text-xs font-medium text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60 rounded-lg hover:bg-amber-100 disabled:opacity-50"
+                          >
+                            Suspend
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void handleSetInstructorStatus(inst, 'approved')}
+                            className="px-3 py-1.5 text-xs font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700 disabled:opacity-50"
+                          >
+                            Activate
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void handleRemoveInstructor(inst)}
+                          className="px-3 py-1.5 text-xs font-medium text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/60 rounded-lg hover:bg-rose-100 disabled:opacity-50"
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    </div>
+
+                    {isEditingCourses && (
+                      <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-3">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                          {courses.map((c) => {
+                            const checked = editInstCourseIds.includes(c.id);
+                            return (
+                              <label
+                                key={c.id}
+                                className={`flex items-center gap-2 p-2.5 rounded-lg border cursor-pointer text-xs font-medium ${
+                                  checked
+                                    ? 'bg-sky-50 dark:bg-[#00d4ff]/10 border-sky-400 dark:border-[#00d4ff] text-slate-900 dark:text-white'
+                                    : 'bg-slate-50 dark:bg-[#07111f] border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300'
+                                }`}
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={() =>
+                                    setEditInstCourseIds((prev) => toggleCourseSelection(prev, c.id))
+                                  }
+                                  className="accent-[#0b1f3a] dark:accent-[#00d4ff]"
+                                />
+                                <span className="truncate">{c.title}</span>
+                              </label>
+                            );
+                          })}
+                        </div>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void handleSaveInstructorCourses(inst)}
+                          className="px-4 py-2 text-xs font-semibold text-[#0b1f3a] bg-[#00d4ff] rounded-lg hover:bg-[#4be0ff] disabled:opacity-50"
+                        >
+                          Save Assigned Courses
+                        </button>
+                      </div>
                     )}
-                    {inst.status === 'approved' && (
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => void handleSetInstructorStatus(inst, 'suspended')}
-                        className="px-3 py-1.5 text-xs font-medium text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60 rounded-lg hover:bg-amber-100 disabled:opacity-50"
-                      >
-                        Suspend
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => void handleRemoveInstructor(inst)}
-                      className="px-3 py-1.5 text-xs font-medium text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/60 rounded-lg hover:bg-rose-100 disabled:opacity-50"
-                    >
-                      Remove
-                    </button>
                   </div>
-                </div>
-              ))
+                );
+              })
             )}
           </div>
         </div>
@@ -970,7 +1228,8 @@ export function AdminPortal({
                 </tr>
               ) : (
                 profiles.map((p) => {
-                  const instRecord = instructors.find((i) => i.uid === p.uid);
+                  const key = emailToDocId(p.email);
+                  const instRecord = instructors.find((i) => i.emailKey === key);
                   return (
                     <tr key={p.uid} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
                       <td className="py-3 px-4">
@@ -986,16 +1245,16 @@ export function AdminPortal({
                       <td className="py-3 px-4 text-right whitespace-nowrap">
                         {instRecord?.status === 'approved' ? (
                           <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
-                            Approved Instructor
+                            Instructor ({instRecord.assignedCourseIds?.length || 0} course)
                           </span>
                         ) : (
                           <button
                             type="button"
                             disabled={busy}
-                            onClick={() => void handlePromoteToInstructor(p)}
+                            onClick={() => handlePrefillInstructorFromProfile(p)}
                             className="px-3 py-1.5 text-xs font-semibold text-[#0b1f3a] bg-[#00d4ff] rounded-lg hover:bg-[#4be0ff] disabled:opacity-50"
                           >
-                            {instRecord?.status === 'pending' ? 'Approve Request' : 'Make Instructor'}
+                            Assign Courses
                           </button>
                         )}
                       </td>

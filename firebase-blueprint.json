@@ -179,18 +179,19 @@
     },
     "Instructor": {
       "title": "Instructor",
-      "description": "Instructor access record requiring explicit admin approval before portal access is granted.",
+      "description": "Admin-provisioned instructor account keyed by normalized email with explicit course-level access.",
       "type": "object",
       "properties": {
-        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "emailKey": { "type": "string", "minLength": 3, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
         "email": { "type": "string", "format": "email", "maxLength": 160 },
         "specialization": { "type": "string", "maxLength": 120 },
-        "status": { "type": "string", "enum": ["pending", "approved", "suspended"] },
+        "assignedCourseIds": { "type": "array", "description": "Up to 24 course IDs this instructor is allowed to manage." },
+        "status": { "type": "string", "enum": ["approved", "suspended"] },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["uid", "displayName", "email", "specialization", "status", "createdAt", "updatedAt"]
+      "required": ["emailKey", "displayName", "email", "specialization", "assignedCourseIds", "status", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -198,9 +199,9 @@
       "schema": { "$ref": "#/entities/Admin" },
       "description": "Explicit admin allowlist documents."
     },
-    "/instructors/{uid}": {
+    "/instructors/{emailKey}": {
       "schema": { "$ref": "#/entities/Instructor" },
-      "description": "Instructor portal access requests and admin-approved instructor records."
+      "description": "Admin-created instructor allowlist documents keyed by normalized Gmail address with assignedCourseIds."
     },
     "/users/{uid}": {
       "schema": { "$ref": "#/entities/UserProfile" },

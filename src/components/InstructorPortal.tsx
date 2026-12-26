@@ -7,9 +7,10 @@ import {
   query,
   serverTimestamp,
   updateDoc,
+  where,
 } from 'firebase/firestore';
 import { BookOpenCheck, ExternalLink, UserPen, Video } from 'lucide-react';
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import type { User } from 'firebase/auth';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import {
@@ -18,6 +19,7 @@ import {
   type AttendanceRecord,
   type AttendanceStatus,
   type Batch,
+  type Course,
   type Enrollment,
   type Instructor,
   type Notice,
@@ -31,7 +33,9 @@ type InstructorTab = 'batches' | 'attendance' | 'students' | 'notices';
 interface InstructorPortalProps {
   user: User;
   profile: UserProfile | null;
+  isAdmin: boolean;
   instructorRecord: Instructor | null;
+  courses: Course[];
   batches: Batch[];
   notices: Notice[];
   onRefreshPublic: () => Promise<void>;
@@ -47,7 +51,9 @@ const theadRowCls =
 export function InstructorPortal({
   user,
   profile,
+  isAdmin,
   instructorRecord,
+  courses,
   batches,
   notices,
   onRefreshPublic,
@@ -71,6 +77,26 @@ export function InstructorPortal({
       // ignore storage errors
     }
   }, [tab]);
+
+  const assignedCourseIds = useMemo(
+    () => (Array.isArray(instructorRecord?.assignedCourseIds) ? instructorRecord.assignedCourseIds : []),
+    [instructorRecord],
+  );
+  const assignedKey = assignedCourseIds.join(',');
+
+  const visibleBatches = useMemo(
+    () => (isAdmin ? batches : batches.filter((b) => assignedCourseIds.includes(b.courseId))),
+    [isAdmin, batches, assignedCourseIds],
+  );
+  const visibleBatchIds = useMemo(() => new Set(visibleBatches.map((b) => b.id)), [visibleBatches]);
+  const assignedCourseTitles = useMemo(
+    () =>
+      isAdmin
+        ? ['All Academy Courses']
+        : assignedCourseIds.map((cid) => courses.find((c) => c.id === cid)?.title || cid),
+    [isAdmin, assignedCourseIds, courses],
+  );
+
   const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
   const [attendance, setAttendance] = useState<AttendanceRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -102,18 +128,32 @@ export function InstructorPortal({
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
+      const courseIds = assignedKey ? assignedKey.split(',') : [];
+      if (!isAdmin && courseIds.length === 0) {
+        setEnrollments([]);
+        setAttendance([]);
+        return;
+      }
+
+      const enrQuery = isAdmin
+        ? query(collection(db, 'enrollments'), limit(100))
+        : query(collection(db, 'enrollments'), where('courseId', 'in', courseIds.slice(0, 30)), limit(100));
+
       const [enrSnap, attSnap] = await Promise.all([
-        getDocs(query(collection(db, 'enrollments'), limit(100))),
+        getDocs(enrQuery),
         getDocs(query(collection(db, 'attendance'), limit(100))),
       ]);
       setEnrollments(enrSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Enrollment, 'id'>) })));
-      setAttendance(attSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<AttendanceRecord, 'id'>) })));
+      const allAtt = attSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<AttendanceRecord, 'id'>) }));
+      setAttendance(
+        isAdmin ? allAtt : allAtt.filter((rec) => visibleBatchIds.size === 0 || visibleBatchIds.has(rec.batchId)),
+      );
     } catch (err) {
       handleFirestoreError(err, OperationType.LIST, 'instructor-portal');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [isAdmin, assignedKey, visibleBatchIds]);
 
   useEffect(() => {
     void loadData();
@@ -260,7 +300,7 @@ export function InstructorPortal({
   ).trim();
 
   const tabs: Array<{ id: InstructorTab; label: string }> = [
-    { id: 'batches', label: `Batches (${batches.length})` },
+    { id: 'batches', label: `My Batches (${visibleBatches.length})` },
     { id: 'attendance', label: 'Attendance' },
     { id: 'students', label: `Students (${enrollments.length})` },
     { id: 'notices', label: 'Notices' },
@@ -280,7 +320,7 @@ export function InstructorPortal({
           <div className="min-w-0">
             <p className="inline-flex items-center gap-1.5 text-xs font-medium text-[#00d4ff]">
               <BookOpenCheck className="w-3.5 h-3.5" />
-              Approved Instructor Portal
+              Instructor Portal
             </p>
             <h1 className="text-xl sm:text-2xl font-bold text-white truncate">
               Welcome, {displayName}
@@ -288,6 +328,16 @@ export function InstructorPortal({
             <p className="text-xs text-slate-300 mt-0.5 truncate">
               {instructorRecord?.specialization || 'Faculty Member'} · {user.email}
             </p>
+            <div className="flex flex-wrap gap-1.5 pt-2">
+              {assignedCourseTitles.map((title) => (
+                <span
+                  key={title}
+                  className="px-2 py-0.5 text-[11px] font-medium bg-white/10 text-[#00d4ff] rounded"
+                >
+                  {title}
+                </span>
+              ))}
+            </div>
           </div>
         </div>
         {onOpenProfile && (
@@ -305,9 +355,9 @@ export function InstructorPortal({
       {/* KPIs */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div className={`${cardCls} p-5`}>
-          <p className="text-xs text-slate-500 dark:text-slate-400">Active Batches</p>
+          <p className="text-xs text-slate-500 dark:text-slate-400">Assigned Batches</p>
           <p className="text-2xl font-bold font-mono tabular-nums text-slate-900 dark:text-[#00d4ff] mt-1">
-            {batches.length}
+            {visibleBatches.length}
           </p>
         </div>
         <div className={`${cardCls} p-5`}>
@@ -361,12 +411,12 @@ export function InstructorPortal({
         <div className={`h-48 ${cardCls} animate-pulse`} />
       ) : tab === 'batches' ? (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          {batches.length === 0 ? (
+          {visibleBatches.length === 0 ? (
             <div className={`${cardCls} p-8 text-sm text-slate-500 dark:text-slate-400`}>
-              No batches created yet. Ask the admin to add a batch in Admin Workspace.
+              No batches are currently open for your assigned course(s). Ask the admin to create a batch in Admin Workspace.
             </div>
           ) : (
-            batches.map((b) => {
+            visibleBatches.map((b) => {
               const isEditing = editingBatchId === b.id;
               return (
                 <div key={b.id} className={`${cardCls} p-6 space-y-4`}>

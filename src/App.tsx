@@ -31,6 +31,7 @@ import {
   OperationType,
 } from './lib/firebase';
 import {
+  emailToDocId,
   generateStudentCode,
   type Batch,
   type Course,
@@ -212,11 +213,15 @@ function SkyVonApp() {
       setIsAdmin(adminFlag);
 
       let instData: Instructor | null = null;
-      try {
-        const instSnap = await getDoc(doc(db, 'instructors', firebaseUser.uid));
-        instData = instSnap.exists() ? (instSnap.data() as Instructor) : null;
-        setInstructorRecord(instData);
-      } catch {
+      if (firebaseUser.emailVerified && firebaseUser.email) {
+        try {
+          const instSnap = await getDoc(doc(db, 'instructors', emailToDocId(firebaseUser.email)));
+          instData = instSnap.exists() ? (instSnap.data() as Instructor) : null;
+          setInstructorRecord(instData);
+        } catch {
+          setInstructorRecord(null);
+        }
+      } else {
         setInstructorRecord(null);
       }
 
@@ -284,11 +289,15 @@ function SkyVonApp() {
         setPortalTab('admin');
       } else {
         try {
+          const instPromise =
+            cred.user.emailVerified && cred.user.email
+              ? getDoc(doc(db, 'instructors', emailToDocId(cred.user.email)))
+              : Promise.resolve(null);
           const [instSnap, userSnap] = await Promise.all([
-            getDoc(doc(db, 'instructors', cred.user.uid)),
+            instPromise,
             getDoc(doc(db, 'users', cred.user.uid)),
           ]);
-          const instData = instSnap.exists() ? (instSnap.data() as Instructor) : null;
+          const instData = instSnap && instSnap.exists() ? (instSnap.data() as Instructor) : null;
           setInstructorRecord(instData);
           if (instData?.status === 'approved') {
             setPortalTab('instructor');
@@ -377,7 +386,6 @@ function SkyVonApp() {
         notices={notices}
         onTabChange={setPortalTab}
         onProfileUpdated={setProfile}
-        onInstructorUpdated={setInstructorRecord}
         onBackHome={() => handleNavigatePage('home')}
         onSignOut={() => void handleSignOut()}
         onRefreshPublic={loadPublicCatalog}
