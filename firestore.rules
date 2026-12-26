@@ -42,6 +42,12 @@ service cloud.firestore {
         (val.size() == 0 || val.matches('^data:image/(png|jpeg);base64,[A-Za-z0-9+/=]+$'));
     }
 
+    function isValidCourseImageDataUrl(val) {
+      return val is string &&
+        val.size() <= 180000 &&
+        (val.size() == 0 || val.matches('^data:image/(png|jpeg);base64,[A-Za-z0-9+/=]+$'));
+    }
+
     function isBootstrappedAdmin() {
       return isVerified() && request.auth.token.email == 'shourovpower2002@gmail.com';
     }
@@ -123,18 +129,22 @@ service cloud.firestore {
 
     function isValidCourse(data) {
       return data.keys().hasAll(['slug', 'title', 'titleBn', 'category', 'description', 'descriptionBn', 'audience', 'durationWeeks', 'feeBdt', 'mode', 'imageKey', 'syllabus', 'projects', 'isPublished', 'createdAt', 'updatedAt']) &&
-        data.keys().hasOnly(['slug', 'title', 'titleBn', 'category', 'description', 'descriptionBn', 'audience', 'durationWeeks', 'feeBdt', 'mode', 'imageKey', 'syllabus', 'projects', 'isPublished', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['slug', 'title', 'titleBn', 'subtitle', 'subtitleBn', 'category', 'description', 'descriptionBn', 'audience', 'durationWeeks', 'feeBdt', 'discountFeeBdt', 'mode', 'imageKey', 'imageDataUrl', 'syllabus', 'projects', 'isPublished', 'createdAt', 'updatedAt']) &&
         data.slug is string && data.slug.size() >= 1 && data.slug.size() <= 80 && data.slug.matches('^[a-z0-9\\-]+$') &&
         data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
         data.titleBn is string && data.titleBn.size() >= 1 && data.titleBn.size() <= 160 &&
+        (!('subtitle' in data) || (data.subtitle is string && data.subtitle.size() <= 160)) &&
+        (!('subtitleBn' in data) || (data.subtitleBn is string && data.subtitleBn.size() <= 220)) &&
         data.category in ['Young Creators', 'Web & Code', 'Robotics'] &&
         data.description is string && data.description.size() >= 1 && data.description.size() <= 500 &&
         data.descriptionBn is string && data.descriptionBn.size() >= 1 && data.descriptionBn.size() <= 700 &&
         data.audience is string && data.audience.size() <= 80 &&
         data.durationWeeks is number && data.durationWeeks >= 1 && data.durationWeeks <= 104 &&
         data.feeBdt is number && data.feeBdt >= 0 && data.feeBdt <= 500000 &&
+        (!('discountFeeBdt' in data) || (data.discountFeeBdt is number && data.discountFeeBdt >= 0 && data.discountFeeBdt <= 500000)) &&
         data.mode in ['hybrid', 'offline', 'online'] &&
         data.imageKey in ['kids', 'web', 'robotics', 'python', 'game', 'frontend'] &&
+        (!('imageDataUrl' in data) || isValidCourseImageDataUrl(data.imageDataUrl)) &&
         isValidStringList(data.syllabus, 8) &&
         isValidStringList(data.projects, 6) &&
         data.isPublished is bool &&

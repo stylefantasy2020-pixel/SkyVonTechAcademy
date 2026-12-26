@@ -46,14 +46,18 @@ export interface Course {
   slug: string;
   title: string;
   titleBn: string;
+  subtitle?: string;
+  subtitleBn?: string;
   category: CourseCategory;
   description: string;
   descriptionBn: string;
   audience: string;
   durationWeeks: number;
   feeBdt: number;
+  discountFeeBdt?: number;
   mode: DeliveryMode;
   imageKey: CourseImageKey;
+  imageDataUrl?: string;
   syllabus: string[];
   projects: string[];
   isPublished: boolean;
@@ -175,19 +179,27 @@ export const admissionInputSchema = z.object({
 });
 
 export const courseInputSchema = z.object({
-  slug: z.string().trim().min(1).max(80).regex(/^[a-z0-9-]+$/),
-  title: z.string().trim().min(1).max(120),
-  titleBn: z.string().trim().min(1).max(160),
+  slug: z.string().trim().min(1).max(80).regex(/^[a-z0-9-]+$/, 'Use lowercase letters, numbers, and hyphens only'),
+  title: z.string().trim().min(1, 'Course title is required').max(120),
+  titleBn: z.string().trim().min(1, 'Bangla course title is required').max(160),
+  subtitle: z.string().trim().max(160),
+  subtitleBn: z.string().trim().max(220),
   category: z.enum(['Young Creators', 'Web & Code', 'Robotics']),
-  description: z.string().trim().min(1).max(500),
-  descriptionBn: z.string().trim().min(1).max(700),
+  description: z.string().trim().min(1, 'Description is required').max(500),
+  descriptionBn: z.string().trim().min(1, 'Bangla description is required').max(700),
   audience: z.string().trim().max(80),
   durationWeeks: z.number().min(1).max(104),
   feeBdt: z.number().min(0).max(500000),
+  discountFeeBdt: z.number().min(0).max(500000),
   mode: z.enum(['hybrid', 'offline', 'online']),
   imageKey: z.enum(['kids', 'web', 'robotics', 'python', 'game', 'frontend']),
-  syllabus: z.array(z.string().trim().max(180)).max(8),
-  projects: z.array(z.string().trim().max(180)).max(6),
+  imageDataUrl: z.string().max(180000).refine(
+    (v) => v === '' || /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(v),
+    'Invalid course image format',
+  ),
+  syllabus: z.array(z.string().trim().min(1).max(180)).max(8),
+  projects: z.array(z.string().trim().min(1).max(180)).max(6),
+  isPublished: z.boolean(),
 });
 
 export const batchInputSchema = z.object({

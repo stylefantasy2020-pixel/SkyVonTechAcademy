@@ -1,6 +1,6 @@
 import { Check, X } from 'lucide-react';
+import { getCoursePricing, resolveCourseImage } from '../lib/course-utils';
 import type { Batch, Course, Language } from '../lib/types';
-import { COURSE_IMAGE_MAP } from '../lib/seed-data';
 import { formatBdt } from '../lib/i18n';
 
 interface CourseDetailModalProps {
@@ -22,7 +22,9 @@ export function CourseDetailModal({
 
   const relatedBatches = batches.filter((b) => b.courseId === course.id);
   const title = lang === 'bn' ? course.titleBn : course.title;
+  const subtitle = lang === 'bn' ? course.subtitleBn : course.subtitle;
   const description = lang === 'bn' ? course.descriptionBn : course.description;
+  const pricing = getCoursePricing(course);
 
   return (
     <div
@@ -53,22 +55,37 @@ export function CourseDetailModal({
 
         <div className="p-6 space-y-6">
           <div className="grid grid-cols-1 md:grid-cols-5 gap-6 items-start">
-            <div className="md:col-span-2 aspect-4/3 rounded-lg overflow-hidden bg-slate-100">
+            <div className="md:col-span-2 aspect-4/3 rounded-lg overflow-hidden bg-slate-100 dark:bg-slate-800">
               <img
-                src={COURSE_IMAGE_MAP[course.imageKey]}
+                src={resolveCourseImage(course)}
                 alt={course.title}
                 referrerPolicy="no-referrer"
                 className="w-full h-full object-cover"
               />
             </div>
             <div className="md:col-span-3 space-y-4">
+              {subtitle && (
+                <p className="text-sm font-medium text-sky-700 dark:text-[#00d4ff]">{subtitle}</p>
+              )}
               <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-300">{description}</p>
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 pt-2 border-t border-slate-100 dark:border-slate-800">
                 <div>
                   <p className="text-xs text-slate-500 dark:text-slate-400">{lang === 'bn' ? 'কোর্স ফি' : 'Course Fee'}</p>
-                  <p className="text-base font-semibold text-slate-900 dark:text-[#00d4ff] font-mono tabular-nums mt-0.5">
-                    {formatBdt(course.feeBdt)}
-                  </p>
+                  <div className="flex flex-wrap items-baseline gap-2 mt-0.5">
+                    <p className="text-base font-semibold text-slate-900 dark:text-[#00d4ff] font-mono tabular-nums">
+                      {formatBdt(pricing.effectiveFee)}
+                    </p>
+                    {pricing.hasDiscount && (
+                      <span className="text-xs font-mono text-slate-400 line-through tabular-nums">
+                        {formatBdt(pricing.regularFee)}
+                      </span>
+                    )}
+                  </div>
+                  {pricing.hasDiscount && (
+                    <p className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+                      {pricing.discountPercent}% OFF
+                    </p>
+                  )}
                 </div>
                 <div>
                   <p className="text-xs text-slate-500 dark:text-slate-400">{lang === 'bn' ? 'সময়কাল' : 'Duration'}</p>

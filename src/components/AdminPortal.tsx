@@ -15,6 +15,7 @@ import {
 } from 'firebase/firestore';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import type { User } from 'firebase/auth';
+import { getCoursePricing } from '../lib/course-utils';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import { formatBdt } from '../lib/i18n';
 import { INITIAL_BATCHES, INITIAL_COURSES, INITIAL_NOTICES } from '../lib/seed-data';
@@ -40,9 +41,10 @@ import {
   type NoticeAudience,
   type UserProfile,
 } from '../lib/types';
+import { CourseManager } from './CourseManager';
 import { ProfileAvatar } from './ProfileAvatar';
 
-type AdminTab = 'overview' | 'instructors' | 'users' | 'admissions' | 'batches' | 'attendance' | 'links' | 'notices';
+type AdminTab = 'overview' | 'courses' | 'instructors' | 'users' | 'admissions' | 'batches' | 'attendance' | 'links' | 'notices';
 
 interface AdminPortalProps {
   user: User;
@@ -63,7 +65,7 @@ export function AdminPortal({
   notices,
   onRefreshPublic,
 }: AdminPortalProps) {
-  const validTabs: AdminTab[] = ['overview', 'instructors', 'users', 'admissions', 'batches', 'attendance', 'links', 'notices'];
+  const validTabs: AdminTab[] = ['overview', 'courses', 'instructors', 'users', 'admissions', 'batches', 'attendance', 'links', 'notices'];
   const [tab, setTab] = useState<AdminTab>(() => {
     try {
       const saved = sessionStorage.getItem('skyvon-admin-tab') as AdminTab | null;
@@ -263,7 +265,7 @@ export function AdminPortal({
         batchId: chosenBatch.id,
         batchCode: chosenBatch.batchCode,
         mode: adm.preferredMode,
-        feeTotal: course.feeBdt,
+        feeTotal: getCoursePricing(course).effectiveFee,
         feePaid: 0,
         feeStatus: 'due',
         attendancePresent: 0,
@@ -604,6 +606,7 @@ export function AdminPortal({
 
   const tabs: Array<{ id: AdminTab; label: string }> = [
     { id: 'overview', label: 'Overview' },
+    { id: 'courses', label: `Courses (${courses.length})` },
     { id: 'admissions', label: `Admissions (${admissions.length})` },
     { id: 'batches', label: 'Batches' },
     { id: 'attendance', label: 'Enrollments & Attendance' },
@@ -651,6 +654,12 @@ export function AdminPortal({
 
       {loading ? (
         <div className={`h-48 ${cardCls} animate-pulse`} />
+      ) : tab === 'courses' ? (
+        <CourseManager
+          courses={courses}
+          onRefreshPublic={onRefreshPublic}
+          onStatusMsg={setStatusMsg}
+        />
       ) : tab === 'overview' ? (
         <div className="space-y-6">
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">

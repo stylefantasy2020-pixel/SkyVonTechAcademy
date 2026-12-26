@@ -2,7 +2,7 @@ import { ArrowRight, GraduationCap, ShieldCheck, Users } from 'lucide-react';
 import { useState } from 'react';
 import type { User } from 'firebase/auth';
 import type { Batch, Course, Language, Notice } from '../lib/types';
-import { COURSE_IMAGE_MAP } from '../lib/seed-data';
+import { getCoursePricing, resolveCourseImage } from '../lib/course-utils';
 import { copy, formatBdt } from '../lib/i18n';
 import { CourseDetailModal } from './CourseDetailModal';
 import type { PublicPage } from './PublicHeader';
@@ -232,56 +232,75 @@ export function PublicHome({
           </Reveal>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {featuredCourses.map((course, idx) => (
-              <Reveal key={course.id} delayMs={idx * 60}>
-                <article className="h-full bg-white dark:bg-[#0d1c32] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden flex flex-col justify-between card-lift hover:border-[#00d4ff]/60 dark:hover:border-[#00d4ff]/50">
-                  <div>
-                    <div className="aspect-4/3 bg-slate-100 dark:bg-slate-800 overflow-hidden group">
-                      <img
-                        src={COURSE_IMAGE_MAP[course.imageKey]}
-                        alt={course.title}
-                        className="w-full h-full object-cover transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-105"
-                      />
+            {featuredCourses.map((course, idx) => {
+              const pricing = getCoursePricing(course);
+              const cardSummary =
+                lang === 'bn'
+                  ? course.subtitleBn || course.descriptionBn
+                  : course.subtitle || course.description;
+              return (
+                <Reveal key={course.id} delayMs={idx * 60}>
+                  <article className="h-full bg-white dark:bg-[#0d1c32] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden flex flex-col justify-between card-lift hover:border-[#00d4ff]/60 dark:hover:border-[#00d4ff]/50">
+                    <div>
+                      <div className="aspect-4/3 bg-slate-100 dark:bg-slate-800 overflow-hidden group">
+                        <img
+                          src={resolveCourseImage(course)}
+                          alt={course.title}
+                          className="w-full h-full object-cover transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-105"
+                        />
+                      </div>
+                      <div className="p-5 space-y-2.5">
+                        <p className="text-xs text-slate-500 dark:text-slate-400">
+                          {course.category} · <span className="capitalize">{course.mode}</span> ·{' '}
+                          <span className="tabular-nums">
+                            {course.durationWeeks} {t.courses.weeks}
+                          </span>
+                        </p>
+                        <h3 className="text-lg font-semibold text-[#0b1f3a] dark:text-white leading-snug">
+                          {lang === 'bn' ? course.titleBn : course.title}
+                        </h3>
+                        <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed line-clamp-2">
+                          {cardSummary}
+                        </p>
+                      </div>
                     </div>
-                    <div className="p-5 space-y-2.5">
-                      <p className="text-xs text-slate-500 dark:text-slate-400">
-                        {course.category} · <span className="capitalize">{course.mode}</span> ·{' '}
-                        <span className="tabular-nums">
-                          {course.durationWeeks} {t.courses.weeks}
+                    <div className="px-5 py-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3">
+                      <div className="flex flex-wrap items-baseline gap-2 min-w-0">
+                        <span className="font-mono text-base font-semibold text-[#0b1f3a] dark:text-[#00d4ff] tabular-nums">
+                          {formatBdt(pricing.effectiveFee)}
                         </span>
-                      </p>
-                      <h3 className="text-lg font-semibold text-[#0b1f3a] dark:text-white leading-snug">
-                        {lang === 'bn' ? course.titleBn : course.title}
-                      </h3>
-                      <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed line-clamp-2">
-                        {lang === 'bn' ? course.descriptionBn : course.description}
-                      </p>
+                        {pricing.hasDiscount && (
+                          <>
+                            <span className="font-mono text-xs text-slate-400 line-through tabular-nums">
+                              {formatBdt(pricing.regularFee)}
+                            </span>
+                            <span className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+                              -{pricing.discountPercent}%
+                            </span>
+                          </>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setActiveCourse(course)}
+                          className="px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 hover:text-[#0b1f3a] dark:hover:text-white transition-colors"
+                        >
+                          {t.courses.details}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onApplyCourse(course.id)}
+                          className="px-3.5 py-1.5 text-xs font-semibold text-[#0b1f3a] bg-[#00d4ff] rounded-lg hover:bg-[#4be0ff] active:scale-[0.97] transition-all"
+                        >
+                          {t.courses.apply}
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                  <div className="px-5 py-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3">
-                    <span className="font-mono text-base font-semibold text-[#0b1f3a] dark:text-[#00d4ff] tabular-nums">
-                      {formatBdt(course.feeBdt)}
-                    </span>
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setActiveCourse(course)}
-                        className="px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 hover:text-[#0b1f3a] dark:hover:text-white transition-colors"
-                      >
-                        {t.courses.details}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onApplyCourse(course.id)}
-                        className="px-3.5 py-1.5 text-xs font-semibold text-[#0b1f3a] bg-[#00d4ff] rounded-lg hover:bg-[#4be0ff] active:scale-[0.97] transition-all"
-                      >
-                        {t.courses.apply}
-                      </button>
-                    </div>
-                  </div>
-                </article>
-              </Reveal>
-            ))}
+                  </article>
+                </Reveal>
+              );
+            })}
           </div>
         )}
       </section>

@@ -426,7 +426,7 @@ function SkyVonApp() {
       <div className="flex-1 animate-fade-in" key={publicPage}>
         {publicPage === 'courses' ? (
           <CoursesPage
-            courses={courses}
+            courses={courses.filter((c) => c.isPublished !== false)}
             batches={batches}
             loading={publicLoading}
             lang={lang}
@@ -445,7 +445,7 @@ function SkyVonApp() {
           <ProjectsPage lang={lang} theme={theme} onThemeChange={setTheme} onNavigatePage={handleNavigatePage} />
         ) : publicPage === 'contact' ? (
           <ContactPage
-            courses={courses}
+            courses={courses.filter((c) => c.isPublished !== false)}
             batches={batches}
             lang={lang}
             theme={theme}
@@ -458,7 +458,7 @@ function SkyVonApp() {
           />
         ) : (
           <PublicHome
-            courses={courses}
+            courses={courses.filter((c) => c.isPublished !== false)}
             batches={batches}
             notices={notices}
             loading={publicLoading}
