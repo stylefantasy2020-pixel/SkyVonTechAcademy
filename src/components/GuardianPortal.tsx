@@ -12,6 +12,7 @@ import {
 import { UserPen } from 'lucide-react';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import type { User } from 'firebase/auth';
+import { resolveAvatarUrl } from '../lib/avatar';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import { formatBdt } from '../lib/i18n';
 import type { AttendanceRecord, Enrollment, GuardianLink, Notice, UserProfile } from '../lib/types';
@@ -127,7 +128,7 @@ export function GuardianPortal({ user, profile, notices, onOpenProfile }: Guardi
         <div className="flex items-center gap-4 min-w-0">
           <ProfileAvatar
             name={displayName}
-            photoUrl={user.photoURL}
+            photoUrl={resolveAvatarUrl(profile, user.photoURL)}
             size="lg"
             className="ring-2 ring-[#00d4ff]/40"
           />

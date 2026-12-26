@@ -12,6 +12,7 @@ import {
 import { BookOpenCheck, ExternalLink, UserPen, Video } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import type { User } from 'firebase/auth';
+import { resolveAvatarUrl } from '../lib/avatar';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import {
   attendanceInputSchema,
@@ -313,7 +314,7 @@ export function InstructorPortal({
         <div className="flex items-center gap-4 min-w-0">
           <ProfileAvatar
             name={displayName}
-            photoUrl={user.photoURL}
+            photoUrl={resolveAvatarUrl(profile, user.photoURL)}
             size="lg"
             className="ring-2 ring-[#00d4ff]/40"
           />

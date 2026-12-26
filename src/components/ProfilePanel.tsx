@@ -1,7 +1,20 @@
 import { doc, getDoc, serverTimestamp, updateDoc } from 'firebase/firestore';
-import { BookOpenCheck, Check, Copy, Mail, Phone, ShieldCheck, UserCheck } from 'lucide-react';
-import { useEffect, useState, type FormEvent } from 'react';
+import {
+  BookOpenCheck,
+  Camera,
+  Check,
+  Copy,
+  Loader2,
+  Mail,
+  Phone,
+  RotateCcw,
+  ShieldCheck,
+  Upload,
+  UserCheck,
+} from 'lucide-react';
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import type { User } from 'firebase/auth';
+import { processAvatarFile, resolveAvatarUrl } from '../lib/avatar';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import type { Course, Instructor, Language, UserProfile, UserRole } from '../lib/types';
 import { ProfileAvatar } from './ProfileAvatar';
@@ -33,6 +46,7 @@ export function ProfilePanel({
   onOpenInstructorPortal,
   onRoleNavigate,
 }: ProfilePanelProps) {
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [displayName, setDisplayName] = useState(
     profile?.displayName || user.displayName || user.email?.split('@')[0] || '',
   );
@@ -41,6 +55,8 @@ export function ProfilePanel({
   const [preferredLang, setPreferredLang] = useState<Language>(profile?.preferredLang || 'en');
 
   const [saving, setSaving] = useState(false);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [photoStatus, setPhotoStatus] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [savedMsg, setSavedMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [copied, setCopied] = useState(false);
@@ -58,6 +74,8 @@ export function ProfilePanel({
     user.email?.split('@')[0] ||
     'Member'
   ).trim();
+  const hasCustomPhoto = Boolean(profile?.photoDataUrl && profile.photoDataUrl.length > 0);
+  const effectivePhotoUrl = resolveAvatarUrl(profile, user.photoURL);
   const studentCode = profile?.studentCode || '';
   const roleLabel = isAdmin
     ? 'Admin'
@@ -76,6 +94,65 @@ export function ProfilePanel({
     void navigator.clipboard.writeText(studentCode);
     setCopied(true);
     window.setTimeout(() => setCopied(false), 1800);
+  }
+
+  async function handlePhotoSelected(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setPhotoStatus(null);
+    setPhotoBusy(true);
+    try {
+      const dataUrl = await processAvatarFile(file);
+      const userRef = doc(db, 'users', user.uid);
+      await updateDoc(userRef, {
+        photoDataUrl: dataUrl,
+        updatedAt: serverTimestamp(),
+      });
+      const updatedSnap = await getDoc(userRef);
+      if (updatedSnap.exists()) {
+        onProfileUpdated(updatedSnap.data() as UserProfile);
+      } else if (profile) {
+        onProfileUpdated({ ...profile, photoDataUrl: dataUrl });
+      }
+      setPhotoStatus({ type: 'ok', text: 'Profile photo updated!' });
+    } catch (err) {
+      const msg =
+        err instanceof Error && !err.message.includes('Firestore')
+          ? err.message
+          : 'Could not upload photo right now. Please try another PNG or JPG file.';
+      setPhotoStatus({ type: 'err', text: msg });
+      if (!(err instanceof Error) || err.message.includes('Missing or insufficient permissions')) {
+        handleFirestoreError(err, OperationType.UPDATE, `users/${user.uid}`);
+      }
+    } finally {
+      setPhotoBusy(false);
+    }
+  }
+
+  async function handleResetPhoto() {
+    setPhotoStatus(null);
+    setPhotoBusy(true);
+    try {
+      const userRef = doc(db, 'users', user.uid);
+      await updateDoc(userRef, {
+        photoDataUrl: '',
+        updatedAt: serverTimestamp(),
+      });
+      const updatedSnap = await getDoc(userRef);
+      if (updatedSnap.exists()) {
+        onProfileUpdated(updatedSnap.data() as UserProfile);
+      } else if (profile) {
+        onProfileUpdated({ ...profile, photoDataUrl: '' });
+      }
+      setPhotoStatus({ type: 'ok', text: 'Switched back to your Gmail profile photo.' });
+    } catch (err) {
+      setPhotoStatus({ type: 'err', text: 'Could not reset photo right now. Please try again.' });
+      handleFirestoreError(err, OperationType.UPDATE, `users/${user.uid}`);
+    } finally {
+      setPhotoBusy(false);
+    }
   }
 
   async function handleSave(e: FormEvent) {
@@ -123,12 +200,36 @@ export function ProfilePanel({
       {/* Personal Profile Summary Card */}
       <div className={`${cardCls} overflow-hidden`}>
         <div className="bg-[#0b1f3a] dark:bg-[#060f1d] px-6 py-8 flex flex-col sm:flex-row sm:items-center gap-5 border-b border-slate-200/10">
-          <ProfileAvatar
-            name={effectiveName}
-            photoUrl={user.photoURL}
-            size="xl"
-            className="ring-4 ring-[#00d4ff]/30"
-          />
+          <div className="relative shrink-0 self-start sm:self-center">
+            <ProfileAvatar
+              name={effectiveName}
+              photoUrl={effectivePhotoUrl}
+              size="xl"
+              className="ring-4 ring-[#00d4ff]/30"
+            />
+            <button
+              type="button"
+              disabled={photoBusy || !profile}
+              onClick={() => fileInputRef.current?.click()}
+              title="Upload PNG or JPG photo"
+              aria-label="Upload profile photo"
+              className="absolute -bottom-1 -right-1 w-8 h-8 rounded-full bg-[#00d4ff] text-[#0b1f3a] hover:bg-[#4be0ff] disabled:opacity-60 border-2 border-[#0b1f3a] dark:border-[#060f1d] flex items-center justify-center shadow-md transition-colors"
+            >
+              {photoBusy ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Camera className="w-4 h-4" />
+              )}
+            </button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/png,image/jpeg,.png,.jpg,.jpeg"
+              onChange={(e) => void handlePhotoSelected(e)}
+              className="hidden"
+            />
+          </div>
+
           <div className="min-w-0 space-y-1.5 flex-1">
             <h1 className="text-2xl font-bold text-white truncate">
               {effectiveName}
@@ -161,6 +262,44 @@ export function ProfilePanel({
                 </button>
               )}
             </div>
+
+            <div className="flex flex-wrap items-center gap-2 pt-2">
+              <button
+                type="button"
+                disabled={photoBusy || !profile}
+                onClick={() => fileInputRef.current?.click()}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#0b1f3a] bg-[#00d4ff] hover:bg-[#4be0ff] disabled:opacity-60 rounded-lg transition-colors"
+              >
+                {photoBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
+                Upload Photo (PNG/JPG)
+              </button>
+              {hasCustomPhoto && (
+                <button
+                  type="button"
+                  disabled={photoBusy}
+                  onClick={() => void handleResetPhoto()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-white/10 hover:bg-white/20 disabled:opacity-60 rounded-lg transition-colors"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  Use Gmail Photo
+                </button>
+              )}
+              <span className="text-[11px] text-slate-400">
+                {hasCustomPhoto
+                  ? 'Custom photo active across your portal'
+                  : 'Using Gmail photo by default (PNG/JPG up to 5 MB)'}
+              </span>
+            </div>
+
+            {photoStatus && (
+              <p
+                className={`text-xs font-medium pt-1 animate-fade-in ${
+                  photoStatus.type === 'ok' ? 'text-emerald-300' : 'text-rose-300'
+                }`}
+              >
+                {photoStatus.text}
+              </p>
+            )}
           </div>
         </div>
 

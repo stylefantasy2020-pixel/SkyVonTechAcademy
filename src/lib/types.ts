@@ -36,6 +36,7 @@ export interface UserProfile {
   linkedStudentUid: string;
   linkedStudentName: string;
   preferredLang: Language;
+  photoDataUrl?: string;
   createdAt: Timestamp;
   updatedAt: Timestamp;
 }

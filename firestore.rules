@@ -36,6 +36,12 @@ service cloud.firestore {
       return url is string && url.size() <= 240 && (url.size() == 0 || url.matches('^https://.*'));
     }
 
+    function isValidPhotoDataUrl(val) {
+      return val is string &&
+        val.size() <= 80000 &&
+        (val.size() == 0 || val.matches('^data:image/(png|jpeg);base64,[A-Za-z0-9+/=]+$'));
+    }
+
     function isBootstrappedAdmin() {
       return isVerified() && request.auth.token.email == 'shourovpower2002@gmail.com';
     }
@@ -99,7 +105,7 @@ service cloud.firestore {
 
     function isValidUserProfile(data, uid) {
       return data.keys().hasAll(['uid', 'displayName', 'email', 'phone', 'role', 'studentCode', 'linkedStudentUid', 'linkedStudentName', 'preferredLang', 'createdAt', 'updatedAt']) &&
-        data.keys().hasOnly(['uid', 'displayName', 'email', 'phone', 'role', 'studentCode', 'linkedStudentUid', 'linkedStudentName', 'preferredLang', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'email', 'phone', 'role', 'studentCode', 'linkedStudentUid', 'linkedStudentName', 'preferredLang', 'photoDataUrl', 'createdAt', 'updatedAt']) &&
         data.uid == uid &&
         isValidId(data.uid) &&
         data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
@@ -110,6 +116,7 @@ service cloud.firestore {
         data.linkedStudentUid is string && data.linkedStudentUid.size() <= 128 &&
         data.linkedStudentName is string && data.linkedStudentName.size() <= 100 &&
         data.preferredLang in ['en', 'bn'] &&
+        (!('photoDataUrl' in data) || isValidPhotoDataUrl(data.photoDataUrl)) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -268,7 +275,7 @@ service cloud.firestore {
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time && (
           (request.auth.uid == uid &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phone', 'role', 'preferredLang', 'updatedAt'])) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phone', 'role', 'preferredLang', 'photoDataUrl', 'updatedAt'])) ||
           isAdmin()
         );
       allow delete: if isValidId(uid) && isAdmin();

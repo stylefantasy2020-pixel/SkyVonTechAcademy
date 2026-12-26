@@ -26,6 +26,12 @@
         "linkedStudentUid": { "type": "string", "maxLength": 128 },
         "linkedStudentName": { "type": "string", "maxLength": 100 },
         "preferredLang": { "type": "string", "enum": ["en", "bn"] },
+        "photoDataUrl": {
+          "type": "string",
+          "maxLength": 80000,
+          "pattern": "^$|^data:image/(png|jpeg);base64,[A-Za-z0-9+/=]+$",
+          "description": "Optional compressed PNG/JPEG profile avatar data URL uploaded by the user; empty uses Gmail photo."
+        },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },

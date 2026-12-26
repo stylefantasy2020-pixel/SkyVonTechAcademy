@@ -1,5 +1,6 @@
 import { ArrowLeft, BookOpenCheck, GraduationCap, LogOut, ShieldCheck, UserCircle2, Users } from 'lucide-react';
 import type { User } from 'firebase/auth';
+import { resolveAvatarUrl } from '../lib/avatar';
 import { SKYVON_LOGO } from '../lib/seed-data';
 import type { Batch, Course, Instructor, Notice, UserProfile } from '../lib/types';
 import { AdminPortal } from './AdminPortal';
@@ -56,6 +57,7 @@ export function PortalShell({
     'Member'
   ).trim();
   const shortName = fullName.split(/\s+/)[0] || fullName;
+  const effectivePhotoUrl = resolveAvatarUrl(profile, user.photoURL);
   const roleLabel = isAdmin
     ? 'Admin'
     : isInstructor
@@ -108,7 +110,7 @@ export function PortalShell({
             onClick={() => onTabChange('profile')}
             className="hidden lg:flex w-full items-center gap-3 px-4 py-3.5 border-b border-slate-100 dark:border-slate-800/80 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors text-left"
           >
-            <ProfileAvatar name={fullName} photoUrl={user.photoURL} size="md" />
+            <ProfileAvatar name={fullName} photoUrl={effectivePhotoUrl} size="md" />
             <div className="min-w-0 flex-1">
               <p className="text-sm font-semibold text-slate-900 dark:text-white truncate">
                 {fullName}
@@ -185,7 +187,7 @@ export function PortalShell({
               onClick={() => onTabChange('profile')}
               className="hidden sm:inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
             >
-              <ProfileAvatar name={fullName} photoUrl={user.photoURL} size="sm" />
+              <ProfileAvatar name={fullName} photoUrl={effectivePhotoUrl} size="sm" />
               <span className="text-xs font-semibold text-slate-800 dark:text-slate-100 max-w-[140px] truncate">
                 {fullName}
               </span>

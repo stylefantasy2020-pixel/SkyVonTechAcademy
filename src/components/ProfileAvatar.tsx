@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 interface ProfileAvatarProps {
   name: string;
@@ -24,6 +24,10 @@ function getInitials(name: string): string {
 
 export function ProfileAvatar({ name, photoUrl, size = 'md', className = '' }: ProfileAvatarProps) {
   const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [photoUrl]);
 
   if (photoUrl && !imgFailed) {
     return (

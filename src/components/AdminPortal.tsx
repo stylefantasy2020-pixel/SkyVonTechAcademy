@@ -1085,7 +1085,11 @@ export function AdminPortal({
                   <div key={inst.emailKey} className="p-5 space-y-4">
                     <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
                       <div className="flex items-start gap-3 min-w-0">
-                        <ProfileAvatar name={inst.displayName || inst.email} size="md" />
+                        <ProfileAvatar
+                          name={inst.displayName || inst.email}
+                          photoUrl={profiles.find((pr) => emailToDocId(pr.email) === inst.emailKey)?.photoDataUrl || undefined}
+                          size="md"
+                        />
                         <div className="min-w-0 space-y-1">
                           <p className="text-sm font-semibold text-slate-900 dark:text-white truncate">
                             {inst.displayName}
@@ -1234,7 +1238,11 @@ export function AdminPortal({
                     <tr key={p.uid} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
                       <td className="py-3 px-4">
                         <div className="flex items-center gap-2.5">
-                          <ProfileAvatar name={p.displayName || p.email} size="sm" />
+                          <ProfileAvatar
+                            name={p.displayName || p.email}
+                            photoUrl={p.photoDataUrl || undefined}
+                            size="sm"
+                          />
                           <span className="font-semibold text-slate-900 dark:text-white">{p.displayName}</span>
                         </div>
                       </td>
