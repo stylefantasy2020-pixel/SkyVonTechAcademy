@@ -232,7 +232,7 @@ service cloud.firestore {
 
     function isValidNotice(data) {
       return data.keys().hasAll(['title', 'titleBn', 'body', 'bodyBn', 'audience', 'batchCode', 'authorUid', 'createdAt']) &&
-        data.keys().hasOnly(['title', 'titleBn', 'body', 'bodyBn', 'audience', 'batchCode', 'authorUid', 'createdAt']) &&
+        data.keys().hasOnly(['title', 'titleBn', 'body', 'bodyBn', 'audience', 'batchCode', 'authorUid', 'expiresDate', 'createdAt']) &&
         data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
         data.titleBn is string && data.titleBn.size() <= 200 &&
         data.body is string && data.body.size() >= 1 && data.body.size() <= 600 &&
@@ -240,6 +240,7 @@ service cloud.firestore {
         data.audience in ['all', 'students', 'guardians'] &&
         data.batchCode is string && data.batchCode.size() <= 32 &&
         isValidId(data.authorUid) &&
+        (!('expiresDate' in data) || (data.expiresDate is string && data.expiresDate.size() <= 10 && (data.expiresDate.size() == 0 || data.expiresDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')))) &&
         data.createdAt is timestamp;
     }
 

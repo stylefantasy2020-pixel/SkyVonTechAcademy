@@ -8,6 +8,7 @@ import {
 } from '../lib/firebase';
 import { SKYVON_LOGO } from '../lib/seed-data';
 import type { Language } from '../lib/types';
+import { LanguageToggle } from './LanguageToggle';
 import type { PublicPage } from './PublicHeader';
 import { ThemeToggle, type Theme } from './ThemeToggle';
 
@@ -51,26 +52,7 @@ export function PublicFooter({
               : 'Modern hybrid IT education in Chandpur with Student and Guardian portals.'}
           </p>
           <div className="pt-2 flex flex-wrap items-center gap-3">
-            <div className="inline-flex items-center gap-1 p-1 bg-white/10 rounded-lg">
-              <button
-                type="button"
-                onClick={() => onLangChange('en')}
-                className={`px-3 py-1 text-xs font-medium rounded-md transition-colors ${
-                  lang === 'en' ? 'bg-[#00d4ff] text-[#0b1f3a]' : 'text-slate-300 hover:text-white'
-                }`}
-              >
-                English
-              </button>
-              <button
-                type="button"
-                onClick={() => onLangChange('bn')}
-                className={`px-3 py-1 text-xs font-medium rounded-md transition-colors ${
-                  lang === 'bn' ? 'bg-[#00d4ff] text-[#0b1f3a]' : 'text-slate-300 hover:text-white'
-                }`}
-              >
-                বাংলা
-              </button>
-            </div>
+            <LanguageToggle lang={lang} onChange={onLangChange} variant="onDark" />
             <ThemeToggle theme={theme} onChange={onThemeChange} variant="onDark" />
           </div>
         </div>

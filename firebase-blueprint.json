@@ -172,6 +172,12 @@
         "audience": { "type": "string", "enum": ["all", "students", "guardians"] },
         "batchCode": { "type": "string", "maxLength": 32 },
         "authorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "expiresDate": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^$|^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "Optional inclusive expiry date YYYY-MM-DD; empty means no expiry."
+        },
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["title", "titleBn", "body", "bodyBn", "audience", "batchCode", "authorUid", "createdAt"]

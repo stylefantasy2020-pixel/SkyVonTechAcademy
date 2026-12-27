@@ -14,6 +14,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react
 import type { User } from 'firebase/auth';
 import { resolveAvatarUrl } from '../lib/avatar';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
+import { addDaysFromToday, formatNoticeExpiry, getLocalTodayStr } from '../lib/notice-utils';
 import {
   attendanceInputSchema,
   noticeInputSchema,
@@ -125,6 +126,7 @@ export function InstructorPortal({
   const [nBodyBn, setNBodyBn] = useState('');
   const [nAudience, setNAudience] = useState<NoticeAudience>('all');
   const [nBatchCode, setNBatchCode] = useState('ALL');
+  const [nExpiresDate, setNExpiresDate] = useState('');
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -264,6 +266,7 @@ export function InstructorPortal({
       bodyBn: nBodyBn,
       audience: nAudience,
       batchCode: nBatchCode.trim().toUpperCase() || 'ALL',
+      expiresDate: nExpiresDate,
     });
 
     if (!parsed.success) {
@@ -283,6 +286,7 @@ export function InstructorPortal({
       setNTitleBn('');
       setNBody('');
       setNBodyBn('');
+      setNExpiresDate('');
       await onRefreshPublic();
       setStatusMsg('Notice published for students and guardians.');
     } catch (err) {
@@ -739,6 +743,50 @@ export function InstructorPortal({
                 className={`${inputCls} font-mono`}
               />
             </div>
+            <div className="space-y-1.5">
+              <div className="flex flex-wrap gap-1.5">
+                {[
+                  { label: '1 Day', days: 1 },
+                  { label: '7 Days', days: 7 },
+                  { label: '30 Days', days: 30 },
+                ].map((preset) => {
+                  const target = addDaysFromToday(preset.days);
+                  return (
+                    <button
+                      key={preset.days}
+                      type="button"
+                      onClick={() => setNExpiresDate(target)}
+                      className={`px-2 py-1 text-[11px] font-medium rounded-md border transition-colors ${
+                        nExpiresDate === target
+                          ? 'bg-[#0b1f3a] dark:bg-[#00d4ff] text-white dark:text-[#0b1f3a] border-transparent'
+                          : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                      }`}
+                    >
+                      {preset.label}
+                    </button>
+                  );
+                })}
+                <button
+                  type="button"
+                  onClick={() => setNExpiresDate('')}
+                  className={`px-2 py-1 text-[11px] font-medium rounded-md border transition-colors ${
+                    nExpiresDate === ''
+                      ? 'bg-[#0b1f3a] dark:bg-[#00d4ff] text-white dark:text-[#0b1f3a] border-transparent'
+                      : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                  }`}
+                >
+                  No Expiry
+                </button>
+              </div>
+              <input
+                type="date"
+                min={getLocalTodayStr()}
+                value={nExpiresDate}
+                onChange={(e) => setNExpiresDate(e.target.value)}
+                aria-label="Notice expiry date"
+                className={`${inputCls} font-mono text-xs`}
+              />
+            </div>
             <button
               type="submit"
               disabled={busy}
@@ -757,7 +805,8 @@ export function InstructorPortal({
               notices.map((n) => (
                 <div key={n.id} className="p-4 space-y-1">
                   <p className="text-xs text-slate-500 dark:text-slate-400 capitalize">
-                    Audience: {n.audience} · Batch: {n.batchCode}
+                    Audience: {n.audience} · Batch: {n.batchCode} ·{' '}
+                    <span className="normal-case">{formatNoticeExpiry(n.expiresDate)}</span>
                   </p>
                   <p className="text-sm font-semibold text-slate-900 dark:text-white">{n.title}</p>
                   <p className="text-sm text-slate-600 dark:text-slate-300">{n.body}</p>

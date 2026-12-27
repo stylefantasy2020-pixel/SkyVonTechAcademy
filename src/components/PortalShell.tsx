@@ -1,6 +1,7 @@
 import { ArrowLeft, BookOpenCheck, GraduationCap, LogOut, ShieldCheck, UserCircle2, Users } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import { resolveAvatarUrl } from '../lib/avatar';
+import { filterActiveNotices } from '../lib/notice-utils';
 import { SKYVON_LOGO } from '../lib/seed-data';
 import type { Batch, Course, Instructor, Notice, UserProfile } from '../lib/types';
 import { AdminPortal } from './AdminPortal';
@@ -58,6 +59,7 @@ export function PortalShell({
   ).trim();
   const shortName = fullName.split(/\s+/)[0] || fullName;
   const effectivePhotoUrl = resolveAvatarUrl(profile, user.photoURL);
+  const activeNotices = filterActiveNotices(notices);
   const roleLabel = isAdmin
     ? 'Admin'
     : isInstructor
@@ -241,7 +243,7 @@ export function PortalShell({
               instructorRecord={instructorRecord}
               courses={courses}
               batches={batches}
-              notices={notices}
+              notices={activeNotices}
               onRefreshPublic={onRefreshPublic}
               onOpenProfile={() => onTabChange('profile')}
             />
@@ -249,7 +251,7 @@ export function PortalShell({
             <GuardianPortal
               user={user}
               profile={profile}
-              notices={notices}
+              notices={activeNotices}
               onOpenProfile={() => onTabChange('profile')}
             />
           ) : (
@@ -257,7 +259,7 @@ export function PortalShell({
               user={user}
               profile={profile}
               batches={batches}
-              notices={notices}
+              notices={activeNotices}
               onOpenProfile={() => onTabChange('profile')}
             />
           )}

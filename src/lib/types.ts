@@ -148,6 +148,7 @@ export interface Notice {
   audience: NoticeAudience;
   batchCode: string;
   authorUid: string;
+  expiresDate?: string;
   createdAt?: Timestamp;
 }
 
@@ -228,12 +229,17 @@ export const attendanceInputSchema = z.object({
 });
 
 export const noticeInputSchema = z.object({
-  title: z.string().trim().min(1).max(140),
+  title: z.string().trim().min(1, 'Notice title is required').max(140),
   titleBn: z.string().trim().max(200),
-  body: z.string().trim().min(1).max(600),
+  body: z.string().trim().min(1, 'Notice details are required').max(600),
   bodyBn: z.string().trim().max(800),
   audience: z.enum(['all', 'students', 'guardians']),
   batchCode: z.string().trim().max(32),
+  expiresDate: z
+    .string()
+    .trim()
+    .max(10)
+    .refine((v) => v === '' || /^\d{4}-\d{2}-\d{2}$/.test(v), 'Pick a valid expiry date'),
 });
 
 export const instructorCreateSchema = z.object({

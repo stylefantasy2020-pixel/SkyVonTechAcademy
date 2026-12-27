@@ -30,6 +30,7 @@ import {
   handleFirestoreError,
   OperationType,
 } from './lib/firebase';
+import { filterActiveNotices } from './lib/notice-utils';
 import {
   emailToDocId,
   generateStudentCode,
@@ -460,7 +461,7 @@ function SkyVonApp() {
           <PublicHome
             courses={courses.filter((c) => c.isPublished !== false)}
             batches={batches}
-            notices={notices}
+            notices={filterActiveNotices(notices)}
             loading={publicLoading}
             lang={lang}
             theme={theme}

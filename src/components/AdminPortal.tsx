@@ -13,11 +13,12 @@ import {
   where,
   writeBatch,
 } from 'firebase/firestore';
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import type { User } from 'firebase/auth';
 import { getCoursePricing } from '../lib/course-utils';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import { formatBdt } from '../lib/i18n';
+import { isNoticeExpired } from '../lib/notice-utils';
 import { INITIAL_BATCHES, INITIAL_COURSES, INITIAL_NOTICES } from '../lib/seed-data';
 import {
   attendanceInputSchema,
@@ -25,7 +26,6 @@ import {
   emailToDocId,
   generateStudentCode,
   instructorCreateSchema,
-  noticeInputSchema,
   type Admission,
   type AdmissionStatus,
   type AttendanceStatus,
@@ -38,10 +38,10 @@ import {
   type Instructor,
   type InstructorStatus,
   type Notice,
-  type NoticeAudience,
   type UserProfile,
 } from '../lib/types';
 import { CourseManager } from './CourseManager';
+import { NoticeManager } from './NoticeManager';
 import { ProfileAvatar } from './ProfileAvatar';
 
 type AdminTab = 'overview' | 'courses' | 'instructors' | 'users' | 'admissions' | 'batches' | 'attendance' | 'links' | 'notices';
@@ -108,13 +108,7 @@ export function AdminPortal({
   const [aMode, setAMode] = useState<'offline' | 'online'>('offline');
   const [aStatus, setAStatus] = useState<AttendanceStatus>('present');
   const [aNote, setANote] = useState('');
-
-  const [nTitle, setNTitle] = useState('');
-  const [nTitleBn, setNTitleBn] = useState('');
-  const [nBody, setNBody] = useState('');
-  const [nBodyBn, setNBodyBn] = useState('');
-  const [nAudience, setNAudience] = useState<NoticeAudience>('all');
-  const [nBatchCode, setNBatchCode] = useState('ALL');
+  const cleanedExpiredRef = useRef<Set<string>>(new Set());
 
   // Create instructor by Gmail + multi-course assignment state
   const [iEmail, setIEmail] = useState('');
@@ -448,41 +442,27 @@ export function AdminPortal({
     }
   }
 
-  async function handlePublishNotice(e: FormEvent) {
-    e.preventDefault();
-    const parsed = noticeInputSchema.safeParse({
-      title: nTitle,
-      titleBn: nTitleBn,
-      body: nBody,
-      bodyBn: nBodyBn,
-      audience: nAudience,
-      batchCode: nBatchCode || 'ALL',
-    });
-
-    if (!parsed.success) {
-      setStatusMsg(parsed.error.issues[0]?.message || 'Check notice inputs.');
-      return;
-    }
-
-    setBusy(true);
-    try {
-      await addDoc(collection(db, 'notices'), {
-        ...parsed.data,
-        authorUid: user.uid,
-        createdAt: serverTimestamp(),
-      });
-      setNTitle('');
-      setNTitleBn('');
-      setNBody('');
-      setNBodyBn('');
-      await onRefreshPublic();
-      setStatusMsg('Notice published.');
-    } catch (err) {
-      handleFirestoreError(err, OperationType.CREATE, 'notices');
-    } finally {
-      setBusy(false);
-    }
-  }
+  useEffect(() => {
+    const expired = notices.filter(
+      (n) => isNoticeExpired(n) && !cleanedExpiredRef.current.has(n.id),
+    );
+    if (expired.length === 0) return;
+    expired.forEach((n) => cleanedExpiredRef.current.add(n.id));
+    void (async () => {
+      try {
+        await Promise.all(expired.map((n) => deleteDoc(doc(db, 'notices', n.id))));
+        await onRefreshPublic();
+        setStatusMsg(
+          expired.length === 1
+            ? '1 expired notice was automatically deleted.'
+            : `${expired.length} expired notices were automatically deleted.`,
+        );
+      } catch (err) {
+        expired.forEach((n) => cleanedExpiredRef.current.delete(n.id));
+        handleFirestoreError(err, OperationType.DELETE, 'notices/auto-cleanup');
+      }
+    })();
+  }, [notices, onRefreshPublic]);
 
   function toggleCourseSelection(list: string[], courseId: string): string[] {
     return list.includes(courseId) ? list.filter((id) => id !== courseId) : [...list, courseId];
@@ -1283,42 +1263,12 @@ export function AdminPortal({
           </table>
         </div>
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <form onSubmit={handlePublishNotice} className={`lg:col-span-5 ${cardCls} p-6 space-y-4`}>
-            <h3 className="text-base font-semibold text-slate-900 dark:text-white">Publish Notice</h3>
-            <input required value={nTitle} onChange={(e) => setNTitle(e.target.value)} placeholder="Notice title (English)" className={inputCls} />
-            <input value={nTitleBn} onChange={(e) => setNTitleBn(e.target.value)} placeholder="শিরোনাম (বাংলা - ঐচ্ছিক)" className={inputCls} />
-            <textarea required rows={3} value={nBody} onChange={(e) => setNBody(e.target.value)} placeholder="Announcement body (English)" className={inputCls} />
-            <textarea rows={2} value={nBodyBn} onChange={(e) => setNBodyBn(e.target.value)} placeholder="বিস্তারিত (বাংলা - ঐচ্ছিক)" className={inputCls} />
-            <div className="grid grid-cols-2 gap-3">
-              <select value={nAudience} onChange={(e) => setNAudience(e.target.value as NoticeAudience)} className={inputCls}>
-                <option value="all">All</option>
-                <option value="students">Students</option>
-                <option value="guardians">Guardians</option>
-              </select>
-              <input value={nBatchCode} onChange={(e) => setNBatchCode(e.target.value)} placeholder="Batch code or ALL" className={`${inputCls} font-mono`} />
-            </div>
-            <button type="submit" disabled={busy} className="w-full py-2.5 text-sm font-semibold text-[#0b1f3a] bg-[#00d4ff] rounded-lg hover:bg-[#4be0ff]">
-              Publish Notice
-            </button>
-          </form>
-
-          <div className={`lg:col-span-7 ${cardCls} divide-y divide-slate-200 dark:divide-slate-800`}>
-            {notices.length === 0 ? (
-              <div className="p-6 text-sm text-slate-500 dark:text-slate-400">No notices published yet.</div>
-            ) : (
-              notices.map((n) => (
-                <div key={n.id} className="p-4 space-y-1">
-                  <p className="text-xs text-slate-500 dark:text-slate-400 capitalize">
-                    Audience: {n.audience} · Batch: {n.batchCode}
-                  </p>
-                  <p className="text-sm font-semibold text-slate-900 dark:text-white">{n.title}</p>
-                  <p className="text-sm text-slate-600 dark:text-slate-300">{n.body}</p>
-                </div>
-              ))
-            )}
-          </div>
-        </div>
+        <NoticeManager
+          user={user}
+          notices={notices}
+          onRefreshPublic={onRefreshPublic}
+          onStatusMsg={setStatusMsg}
+        />
       )}
     </div>
   );

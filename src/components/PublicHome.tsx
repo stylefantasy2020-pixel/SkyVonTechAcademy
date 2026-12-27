@@ -5,6 +5,7 @@ import type { Batch, Course, Language, Notice } from '../lib/types';
 import { getCoursePricing, resolveCourseImage } from '../lib/course-utils';
 import { copy, formatBdt } from '../lib/i18n';
 import { CourseDetailModal } from './CourseDetailModal';
+import { LanguageToggle } from './LanguageToggle';
 import type { PublicPage } from './PublicHeader';
 import { Reveal } from './Reveal';
 import { ThemeToggle, type Theme } from './ThemeToggle';
@@ -105,26 +106,7 @@ export function PublicHome({
             <div className="flex flex-wrap items-center gap-4 pt-3 animate-rise-delay-2">
               <div className="flex items-center gap-2">
                 <span className="text-xs text-slate-400">Language</span>
-                <div className="inline-flex items-center p-1 bg-white/10 rounded-lg">
-                  <button
-                    type="button"
-                    onClick={() => onLangChange('en')}
-                    className={`px-3 py-1 text-xs font-medium rounded-md transition-colors ${
-                      lang === 'en' ? 'bg-white text-[#0b1f3a]' : 'text-slate-300 hover:text-white'
-                    }`}
-                  >
-                    English
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onLangChange('bn')}
-                    className={`px-3 py-1 text-xs font-medium rounded-md transition-colors ${
-                      lang === 'bn' ? 'bg-white text-[#0b1f3a]' : 'text-slate-300 hover:text-white'
-                    }`}
-                  >
-                    বাংলা
-                  </button>
-                </div>
+                <LanguageToggle lang={lang} onChange={onLangChange} variant="onDark" />
               </div>
 
               <div className="flex items-center gap-2">
