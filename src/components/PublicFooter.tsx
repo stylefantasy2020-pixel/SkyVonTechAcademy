@@ -49,7 +49,7 @@ export function PublicFooter({
           <p className="text-sm text-slate-400 max-w-sm">
             {lang === 'bn'
               ? 'চাঁদপুরে Coding, Web Development ও Robotics শেখার আধুনিক হাইব্রিড প্রতিষ্ঠান।'
-              : 'Modern hybrid IT education in Chandpur with Student and Guardian portals.'}
+              : 'Modern hybrid IT education in Chandpur for Coding, Web Development, and Robotics.'}
           </p>
           <div className="pt-2 flex flex-wrap items-center gap-3">
             <LanguageToggle lang={lang} onChange={onLangChange} variant="onDark" />

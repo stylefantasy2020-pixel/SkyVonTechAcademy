@@ -72,13 +72,13 @@ export const copy: Record<Language, {
     hero: {
       eyebrow: 'SkyVon Tech Academy · Hybrid Campus & Live Online',
       title: 'Practical IT education built for students and families',
-      subtitle: 'Learn coding, web engineering, and robotics in our hybrid batches—with dedicated Student and Guardian portals for classes, attendance, and fee tracking.',
+      subtitle: 'Learn coding, web engineering, and robotics in our hybrid batches with live online classes and hands-on lab mentorship.',
       primaryCta: 'Apply for Admission',
       secondaryCta: 'Explore Courses',
       statCourses: 'Active Courses',
       statBatches: 'Open & Running Batches',
       statMode: 'Hybrid Delivery',
-      statPortals: 'Student & Guardian Access',
+      statPortals: 'Project-Based Learning',
     },
     courses: {
       heading: 'Academy Courses',
@@ -87,7 +87,7 @@ export const copy: Record<Language, {
       details: 'View Syllabus',
       apply: 'Apply Now',
       weeks: 'weeks',
-      empty: 'No courses published yet. Sign in as Admin to initialize academy data.',
+      empty: 'No courses are published right now. Please check back soon or contact us for upcoming batches.',
     },
     batches: {
       heading: 'Active Hybrid Batches',
@@ -145,7 +145,7 @@ export const copy: Record<Language, {
       statCourses: 'চলমান কোর্স',
       statBatches: 'খোলা ও চলমান ব্যাচ',
       statMode: 'হাইব্রিড ক্লাস',
-      statPortals: 'স্টুডেন্ট ও অভিভাবক পোর্টাল',
+      statPortals: 'হাতে-কলমে প্রজেক্ট শেখা',
     },
     courses: {
       heading: 'একাডেমি কোর্সসমূহ',

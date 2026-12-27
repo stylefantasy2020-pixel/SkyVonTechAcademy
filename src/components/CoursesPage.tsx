@@ -99,13 +99,15 @@ export function CoursesPage({
         ) : visibleCourses.length === 0 ? (
           <div className="bg-white dark:bg-[#0d1c32] border border-slate-200 dark:border-slate-800 rounded-xl p-10 text-center space-y-4">
             <p className="text-sm text-slate-600 dark:text-slate-300">{t.courses.empty}</p>
-            <button
-              type="button"
-              onClick={isSignedIn ? onOpenPortal : onSignIn}
-              className="px-5 py-2.5 text-sm font-semibold text-[#0b1f3a] bg-[#00d4ff] rounded-lg hover:bg-[#4be0ff]"
-            >
-              {isSignedIn ? 'Open Admin Workspace' : 'Sign In as Admin'}
-            </button>
+            {isSignedIn && (
+              <button
+                type="button"
+                onClick={onOpenPortal}
+                className="px-5 py-2.5 text-sm font-semibold text-[#0b1f3a] bg-[#00d4ff] rounded-lg hover:bg-[#4be0ff]"
+              >
+                {lang === 'bn' ? 'পোর্টাল খুলুন' : 'Open Portal'}
+              </button>
+            )}
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
