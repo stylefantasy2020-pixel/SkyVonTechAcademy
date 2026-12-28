@@ -130,9 +130,24 @@ export function AdminPortal({
       ]);
       setAdmissions(admSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Admission, 'id'>) })));
       setEnrollments(enrSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Enrollment, 'id'>) })));
-      setLinks(lnkSnap.docs.map((d) => d.data() as GuardianLink));
-      setProfiles(usrSnap.docs.map((d) => d.data() as UserProfile));
-      setInstructors(insSnap.docs.map((d) => d.data() as Instructor));
+      setLinks(
+        lnkSnap.docs.map((d) => {
+          const data = d.data() as GuardianLink;
+          return { ...data, linkCode: data.linkCode || d.id };
+        }),
+      );
+      setProfiles(
+        usrSnap.docs.map((d) => {
+          const data = d.data() as UserProfile;
+          return { ...data, uid: data.uid || d.id };
+        }),
+      );
+      setInstructors(
+        insSnap.docs.map((d) => {
+          const data = d.data() as Instructor;
+          return { ...data, emailKey: data.emailKey || d.id };
+        }),
+      );
     } catch (err) {
       handleFirestoreError(err, OperationType.LIST, 'admin-portal');
     } finally {
@@ -358,6 +373,7 @@ export function AdminPortal({
     try {
       await addDoc(collection(db, 'attendance'), {
         ...parsed.data,
+        courseId: enr.courseId,
         batchId: enr.batchId,
         batchCode: enr.batchCode,
         studentUid: enr.studentUid,
@@ -781,11 +797,11 @@ export function AdminPortal({
               <input value={bRoom} onChange={(e) => setBRoom(e.target.value)} placeholder="Lab 2, Campus A" className={inputCls} />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Live Meeting URL (https://)</label>
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Live Meeting URL (Meet / Zoom / Teams / Jitsi)</label>
               <input value={bMeetUrl} onChange={(e) => setBMeetUrl(e.target.value)} placeholder="https://meet.google.com/..." className={inputCls} />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Recorded Playlist URL (optional)</label>
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Recorded Playlist URL (YouTube / Vimeo / Drive)</label>
               <input value={bRecordUrl} onChange={(e) => setBRecordUrl(e.target.value)} placeholder="https://youtube.com/..." className={inputCls} />
             </div>
             <button
@@ -913,8 +929,8 @@ export function AdminPortal({
           {links.length === 0 ? (
             <div className="p-6 text-sm text-slate-500 dark:text-slate-400">No guardian link codes generated yet.</div>
           ) : (
-            links.map((lnk) => (
-              <div key={lnk.linkCode} className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            links.map((lnk, idx) => (
+              <div key={lnk.linkCode || `link-${idx}`} className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
                   <p className="text-sm font-semibold text-slate-900 dark:text-white">
                     {lnk.studentName} · <span className="font-mono text-xs text-sky-700 dark:text-[#00d4ff]">{lnk.linkCode}</span>
@@ -1067,11 +1083,11 @@ export function AdminPortal({
                 No instructors added yet. Use the form above to add a Gmail and assign courses.
               </div>
             ) : (
-              instructors.map((inst) => {
+              instructors.map((inst, idx) => {
                 const isEditingCourses = editingInstKey === inst.emailKey;
                 const assignedList = Array.isArray(inst.assignedCourseIds) ? inst.assignedCourseIds : [];
                 return (
-                  <div key={inst.emailKey} className="p-5 space-y-4">
+                  <div key={inst.emailKey || inst.email || `inst-${idx}`} className="p-5 space-y-4">
                     <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
                       <div className="flex items-start gap-3 min-w-0">
                         <ProfileAvatar
@@ -1096,11 +1112,11 @@ export function AdminPortal({
                             Status: {inst.status}
                           </p>
                           <div className="flex flex-wrap gap-1.5 pt-1">
-                            {assignedList.map((cid) => {
+                            {assignedList.map((cid, cidIdx) => {
                               const courseTitle = courses.find((c) => c.id === cid)?.title || cid;
                               return (
                                 <span
-                                  key={cid}
+                                  key={`${cid}-${cidIdx}`}
                                   className="px-2 py-0.5 text-[11px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 rounded"
                                 >
                                   {courseTitle}
@@ -1220,11 +1236,11 @@ export function AdminPortal({
                   </td>
                 </tr>
               ) : (
-                profiles.map((p) => {
-                  const key = emailToDocId(p.email);
+                profiles.map((p, idx) => {
+                  const key = emailToDocId(p.email || '');
                   const instRecord = instructors.find((i) => i.emailKey === key);
                   return (
-                    <tr key={p.uid} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                    <tr key={p.uid || p.email || `profile-${idx}`} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
                       <td className="py-3 px-4">
                         <div className="flex items-center gap-2.5">
                           <ProfileAvatar

@@ -323,13 +323,17 @@ export function PublicHome({
           </Reveal>
 
           <Reveal delayMs={80}>
-            {notices.length === 0 ? (
-              <div className="bg-[#f6f9fc] dark:bg-[#07111f] border border-slate-200 dark:border-slate-800 rounded-xl p-6 text-sm text-slate-500 dark:text-slate-400">
-                {lang === 'bn' ? 'এই মুহূর্তে কোনো নতুন নোটিশ নেই।' : 'No notices published yet.'}
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                {notices.map((n) => (
+            {(() => {
+              const publicNotices = notices.filter(
+                (n) => !n.batchId && (!n.batchCode || n.batchCode.toUpperCase() === 'ALL'),
+              );
+              return publicNotices.length === 0 ? (
+                <div className="bg-[#f6f9fc] dark:bg-[#07111f] border border-slate-200 dark:border-slate-800 rounded-xl p-6 text-sm text-slate-500 dark:text-slate-400">
+                  {lang === 'bn' ? 'এই মুহূর্তে কোনো নতুন নোটিশ নেই।' : 'No notices published yet.'}
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                  {publicNotices.map((n) => (
                   <article
                     key={n.id}
                     className="bg-[#f6f9fc] dark:bg-[#07111f] border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-2"
@@ -344,9 +348,10 @@ export function PublicHome({
                       {lang === 'bn' && n.bodyBn ? n.bodyBn : n.body}
                     </p>
                   </article>
-                ))}
-              </div>
-            )}
+                  ))}
+                </div>
+              );
+            })()}
           </Reveal>
         </div>
       </section>

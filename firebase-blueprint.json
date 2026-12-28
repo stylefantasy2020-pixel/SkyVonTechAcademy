@@ -82,8 +82,18 @@
         "mode": { "type": "string", "enum": ["hybrid", "offline", "online"] },
         "scheduleText": { "type": "string", "minLength": 1, "maxLength": 120 },
         "campusRoom": { "type": "string", "maxLength": 80 },
-        "liveMeetingUrl": { "type": "string", "maxLength": 240 },
-        "recordedPlaylistUrl": { "type": "string", "maxLength": 240 },
+        "liveMeetingUrl": {
+          "type": "string",
+          "maxLength": 240,
+          "pattern": "^$|^https://(meet\\.google\\.com|([a-z0-9-]+\\.)?zoom\\.us|teams\\.microsoft\\.com|teams\\.live\\.com|meet\\.jit\\.si)((/|\\?|#).*)?$",
+          "description": "Optional live class meeting link restricted to trusted meeting domains."
+        },
+        "recordedPlaylistUrl": {
+          "type": "string",
+          "maxLength": 240,
+          "pattern": "^$|^https://((www\\.|m\\.)?youtube\\.com|youtu\\.be|(www\\.|player\\.)?vimeo\\.com|drive\\.google\\.com|classroom\\.google\\.com)((/|\\?|#).*)?$",
+          "description": "Optional recorded class playlist link restricted to trusted video/drive domains."
+        },
         "nextClassLabel": { "type": "string", "maxLength": 100 },
         "seatLimit": { "type": "number" },
         "enrolledCount": { "type": "number" },
@@ -145,6 +155,7 @@
       "type": "object",
       "properties": {
         "enrollmentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "courseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "batchId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "batchCode": { "type": "string", "minLength": 1, "maxLength": 32, "pattern": "^[A-Z0-9\\-]+$" },
         "studentUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
@@ -171,6 +182,8 @@
         "bodyBn": { "type": "string", "maxLength": 800 },
         "audience": { "type": "string", "enum": ["all", "students", "guardians"] },
         "batchCode": { "type": "string", "maxLength": 32 },
+        "batchId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "courseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "authorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "expiresDate": {
           "type": "string",
@@ -234,7 +247,7 @@
     },
     "/batches/{batchId}": {
       "schema": { "$ref": "#/entities/Batch" },
-      "description": "Publicly readable hybrid, offline, and online batches; approved instructors may update meeting links and next class label."
+      "description": "Publicly readable hybrid, offline, and online batches; approved instructors may update trusted meeting/video links and next class label for assigned courses."
     },
     "/admissions/{admissionId}": {
       "schema": { "$ref": "#/entities/Admission" },
@@ -242,19 +255,19 @@
     },
     "/enrollments/{enrollmentId}": {
       "schema": { "$ref": "#/entities/Enrollment" },
-      "description": "Student batch enrollments readable by student, linked guardian, approved instructor, and admin."
+      "description": "Student batch enrollments readable by student, linked guardian, approved instructor for assigned courses, and admin."
     },
     "/attendance/{attendanceId}": {
       "schema": { "$ref": "#/entities/AttendanceRecord" },
-      "description": "Hybrid class attendance records readable by student, linked guardian, approved instructor, and admin; writable by admin and approved instructor."
+      "description": "Hybrid class attendance records readable by student, linked guardian, approved instructor for assigned courses, and admin; writable by admin and approved instructor for assigned courses."
     },
     "/notices/{noticeId}": {
       "schema": { "$ref": "#/entities/Notice" },
-      "description": "Academy notices readable publicly and created by admin or approved instructor."
+      "description": "Academy notices readable publicly; admins can post academy-wide notices while approved instructors can only post batch-scoped notices for their assigned batches."
     },
     "/guardianLinks/{linkCode}": {
       "schema": { "$ref": "#/entities/GuardianLink" },
-      "description": "Guardian-student verification links."
+      "description": "Crypto-random guardian-student verification links; verified get restricted to open codes, student owner, linked guardian, or admin, with strict approve/revoke state transitions."
     }
   }
 }

@@ -10,6 +10,7 @@ import {
   setDoc,
 } from 'firebase/firestore';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { SkyVonChatbot } from './chatbot/SkyVonChatbot';
 import { AboutPage } from './components/AboutPage';
 import { AcademyLoader } from './components/AcademyLoader';
 import { ContactPage } from './components/ContactPage';
@@ -483,6 +484,14 @@ function SkyVonApp() {
         onThemeChange={setTheme}
         onNavigatePage={handleNavigatePage}
         onLangChange={setLang}
+      />
+
+      <SkyVonChatbot
+        courses={courses.filter((c) => c.isPublished !== false)}
+        batches={batches}
+        notices={filterActiveNotices(notices)}
+        lang={lang}
+        onApplyCourse={() => handleNavigatePage('contact')}
       />
     </div>
   );

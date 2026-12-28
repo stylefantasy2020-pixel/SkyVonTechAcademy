@@ -17,6 +17,8 @@ import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import { addDaysFromToday, formatNoticeExpiry, getLocalTodayStr } from '../lib/notice-utils';
 import {
   attendanceInputSchema,
+  isTrustedMeetingUrl,
+  isTrustedRecordingUrl,
   noticeInputSchema,
   type AttendanceRecord,
   type AttendanceStatus,
@@ -90,7 +92,6 @@ export function InstructorPortal({
     () => (isAdmin ? batches : batches.filter((b) => assignedCourseIds.includes(b.courseId))),
     [isAdmin, batches, assignedCourseIds],
   );
-  const visibleBatchIds = useMemo(() => new Set(visibleBatches.map((b) => b.id)), [visibleBatches]);
   const assignedCourseTitles = useMemo(
     () =>
       isAdmin
@@ -125,8 +126,23 @@ export function InstructorPortal({
   const [nBody, setNBody] = useState('');
   const [nBodyBn, setNBodyBn] = useState('');
   const [nAudience, setNAudience] = useState<NoticeAudience>('all');
-  const [nBatchCode, setNBatchCode] = useState('ALL');
+  const [nBatchId, setNBatchId] = useState('');
   const [nExpiresDate, setNExpiresDate] = useState('');
+
+  const visibleBatchCodes = useMemo(
+    () => new Set(visibleBatches.map((b) => b.batchCode.toUpperCase())),
+    [visibleBatches],
+  );
+  const visibleNotices = useMemo(
+    () =>
+      isAdmin
+        ? notices
+        : notices.filter((n) => {
+            const code = (n.batchCode || 'ALL').toUpperCase();
+            return code === 'ALL' || visibleBatchCodes.has(code);
+          }),
+    [isAdmin, notices, visibleBatchCodes],
+  );
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -138,25 +154,51 @@ export function InstructorPortal({
         return;
       }
 
-      const enrQuery = isAdmin
-        ? query(collection(db, 'enrollments'), limit(100))
-        : query(collection(db, 'enrollments'), where('courseId', 'in', courseIds.slice(0, 30)), limit(100));
+      if (isAdmin) {
+        const [enrSnap, attSnap] = await Promise.all([
+          getDocs(query(collection(db, 'enrollments'), limit(100))),
+          getDocs(query(collection(db, 'attendance'), limit(100))),
+        ]);
+        setEnrollments(enrSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Enrollment, 'id'>) })));
+        setAttendance(attSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<AttendanceRecord, 'id'>) })));
+        return;
+      }
 
-      const [enrSnap, attSnap] = await Promise.all([
-        getDocs(enrQuery),
-        getDocs(query(collection(db, 'attendance'), limit(100))),
+      const uniqueCourseIds = Array.from(new Set(courseIds)).filter(Boolean).slice(0, 24);
+      const [enrSnaps, attSnaps] = await Promise.all([
+        Promise.all(
+          uniqueCourseIds.map((cid) =>
+            getDocs(query(collection(db, 'enrollments'), where('courseId', '==', cid), limit(100))),
+          ),
+        ),
+        Promise.all(
+          uniqueCourseIds.map((cid) =>
+            getDocs(query(collection(db, 'attendance'), where('courseId', '==', cid), limit(100))),
+          ),
+        ),
       ]);
-      setEnrollments(enrSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Enrollment, 'id'>) })));
-      const allAtt = attSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<AttendanceRecord, 'id'>) }));
-      setAttendance(
-        isAdmin ? allAtt : allAtt.filter((rec) => visibleBatchIds.size === 0 || visibleBatchIds.has(rec.batchId)),
-      );
+
+      const enrMap = new Map<string, Enrollment>();
+      for (const snap of enrSnaps) {
+        for (const d of snap.docs) {
+          enrMap.set(d.id, { id: d.id, ...(d.data() as Omit<Enrollment, 'id'>) });
+        }
+      }
+      const attMap = new Map<string, AttendanceRecord>();
+      for (const snap of attSnaps) {
+        for (const d of snap.docs) {
+          attMap.set(d.id, { id: d.id, ...(d.data() as Omit<AttendanceRecord, 'id'>) });
+        }
+      }
+
+      setEnrollments(Array.from(enrMap.values()));
+      setAttendance(Array.from(attMap.values()));
     } catch (err) {
       handleFirestoreError(err, OperationType.LIST, 'instructor-portal');
     } finally {
       setLoading(false);
     }
-  }, [isAdmin, assignedKey, visibleBatchIds]);
+  }, [isAdmin, assignedKey]);
 
   useEffect(() => {
     void loadData();
@@ -165,6 +207,12 @@ export function InstructorPortal({
   useEffect(() => {
     if (!aEnrollId && enrollments.length > 0) setAEnrollId(enrollments[0].id);
   }, [enrollments, aEnrollId]);
+
+  useEffect(() => {
+    if (!isAdmin && visibleBatches.length > 0 && !visibleBatches.some((b) => b.id === nBatchId)) {
+      setNBatchId(visibleBatches[0].id);
+    }
+  }, [isAdmin, visibleBatches, nBatchId]);
 
   function startEditBatch(b: Batch) {
     setEditingBatchId(b.id);
@@ -178,12 +226,12 @@ export function InstructorPortal({
     e.preventDefault();
     const meet = editMeetUrl.trim();
     const playlist = editPlaylistUrl.trim();
-    if (meet && !meet.startsWith('https://')) {
-      setStatusMsg('Live Meeting URL must start with https://');
+    if (!isTrustedMeetingUrl(meet)) {
+      setStatusMsg('Live Meeting URL must be a trusted link (Google Meet, Zoom, Microsoft Teams, or Jitsi).');
       return;
     }
-    if (playlist && !playlist.startsWith('https://')) {
-      setStatusMsg('Recorded Playlist URL must start with https://');
+    if (!isTrustedRecordingUrl(playlist)) {
+      setStatusMsg('Recorded Playlist URL must be a trusted link (YouTube, Vimeo, Google Drive, or Classroom).');
       return;
     }
 
@@ -230,6 +278,7 @@ export function InstructorPortal({
     try {
       await addDoc(collection(db, 'attendance'), {
         ...parsed.data,
+        courseId: enr.courseId,
         batchId: enr.batchId,
         batchCode: enr.batchCode,
         studentUid: enr.studentUid,
@@ -259,13 +308,20 @@ export function InstructorPortal({
 
   async function handlePublishNotice(e: FormEvent) {
     e.preventDefault();
+    const selectedBatch = visibleBatches.find((b) => b.id === nBatchId);
+    if (!isAdmin && !selectedBatch) {
+      setStatusMsg('Select one of your assigned batches to post a notice.');
+      return;
+    }
+
+    const targetBatchCode = selectedBatch ? selectedBatch.batchCode : 'ALL';
     const parsed = noticeInputSchema.safeParse({
       title: nTitle,
       titleBn: nTitleBn,
       body: nBody,
       bodyBn: nBodyBn,
       audience: nAudience,
-      batchCode: nBatchCode.trim().toUpperCase() || 'ALL',
+      batchCode: targetBatchCode,
       expiresDate: nExpiresDate,
     });
 
@@ -279,6 +335,7 @@ export function InstructorPortal({
     try {
       await addDoc(collection(db, 'notices'), {
         ...parsed.data,
+        ...(selectedBatch ? { batchId: selectedBatch.id, courseId: selectedBatch.courseId } : {}),
         authorUid: user.uid,
         createdAt: serverTimestamp(),
       });
@@ -288,7 +345,11 @@ export function InstructorPortal({
       setNBodyBn('');
       setNExpiresDate('');
       await onRefreshPublic();
-      setStatusMsg('Notice published for students and guardians.');
+      setStatusMsg(
+        selectedBatch
+          ? `Notice published for batch ${selectedBatch.batchCode}.`
+          : 'Academy-wide notice published.',
+      );
     } catch (err) {
       handleFirestoreError(err, OperationType.CREATE, 'notices');
     } finally {
@@ -380,7 +441,7 @@ export function InstructorPortal({
         <div className={`${cardCls} p-5`}>
           <p className="text-xs text-slate-500 dark:text-slate-400">Notices</p>
           <p className="text-2xl font-bold font-mono tabular-nums text-slate-900 dark:text-white mt-1">
-            {notices.length}
+            {visibleNotices.length}
           </p>
         </div>
       </div>
@@ -463,15 +524,18 @@ export function InstructorPortal({
                       <input
                         value={editMeetUrl}
                         onChange={(e) => setEditMeetUrl(e.target.value)}
-                        placeholder="Live Meeting URL (https://...)"
+                        placeholder="Meet / Zoom / Teams / Jitsi URL (https://...)"
                         className={inputCls}
                       />
                       <input
                         value={editPlaylistUrl}
                         onChange={(e) => setEditPlaylistUrl(e.target.value)}
-                        placeholder="Recorded Playlist URL (https://...)"
+                        placeholder="YouTube / Vimeo / Drive URL (https://...)"
                         className={inputCls}
                       />
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                        Only trusted class links are accepted (Google Meet, Zoom, Teams, Jitsi, YouTube, Vimeo, Google Drive, Classroom).
+                      </p>
                       <button
                         type="submit"
                         disabled={busy}
@@ -736,13 +800,28 @@ export function InstructorPortal({
                 <option value="students">Students</option>
                 <option value="guardians">Guardians</option>
               </select>
-              <input
-                value={nBatchCode}
-                onChange={(e) => setNBatchCode(e.target.value)}
-                placeholder="Batch code or ALL"
+              <select
+                value={nBatchId}
+                onChange={(e) => setNBatchId(e.target.value)}
+                aria-label="Target batch"
                 className={`${inputCls} font-mono`}
-              />
+              >
+                {isAdmin && <option value="">ALL (Academy-wide)</option>}
+                {!isAdmin && visibleBatches.length === 0 && (
+                  <option value="">No assigned batches</option>
+                )}
+                {visibleBatches.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.batchCode}
+                  </option>
+                ))}
+              </select>
             </div>
+            {!isAdmin && (
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                Instructor notices are delivered only to students and guardians in the selected assigned batch (not the public homepage).
+              </p>
+            )}
             <div className="space-y-1.5">
               <div className="flex flex-wrap gap-1.5">
                 {[
@@ -789,7 +868,7 @@ export function InstructorPortal({
             </div>
             <button
               type="submit"
-              disabled={busy}
+              disabled={busy || (!isAdmin && visibleBatches.length === 0)}
               className="w-full py-2.5 text-sm font-semibold text-[#0b1f3a] bg-[#00d4ff] rounded-lg hover:bg-[#4be0ff] disabled:opacity-50"
             >
               Publish Notice
@@ -797,12 +876,12 @@ export function InstructorPortal({
           </form>
 
           <div className={`lg:col-span-7 ${cardCls} divide-y divide-slate-200 dark:divide-slate-800`}>
-            {notices.length === 0 ? (
+            {visibleNotices.length === 0 ? (
               <div className="p-6 text-sm text-slate-500 dark:text-slate-400">
                 No notices published yet.
               </div>
             ) : (
-              notices.map((n) => (
+              visibleNotices.map((n) => (
                 <div key={n.id} className="p-4 space-y-1">
                   <p className="text-xs text-slate-500 dark:text-slate-400 capitalize">
                     Audience: {n.audience} · Batch: {n.batchCode} ·{' '}

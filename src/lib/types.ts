@@ -125,6 +125,7 @@ export interface Enrollment {
 export interface AttendanceRecord {
   id: string;
   enrollmentId: string;
+  courseId?: string;
   batchId: string;
   batchCode: string;
   studentUid: string;
@@ -147,6 +148,8 @@ export interface Notice {
   bodyBn: string;
   audience: NoticeAudience;
   batchCode: string;
+  batchId?: string;
+  courseId?: string;
   authorUid: string;
   expiresDate?: string;
   createdAt?: Timestamp;
@@ -166,6 +169,20 @@ export interface GuardianLink {
 // Validation schemas synced verbatim with firebase-blueprint.json constraints
 export const ID_REGEX = /^[a-zA-Z0-9_-]+$/;
 export const CODE_REGEX = /^[A-Z0-9-]+$/;
+export const TRUSTED_MEETING_URL_REGEX =
+  /^https:\/\/(meet\.google\.com|([a-z0-9-]+\.)?zoom\.us|teams\.microsoft\.com|teams\.live\.com|meet\.jit\.si)((?:\/|\?|#).*)?$/;
+export const TRUSTED_RECORDING_URL_REGEX =
+  /^https:\/\/((www\.|m\.)?youtube\.com|youtu\.be|(www\.|player\.)?vimeo\.com|drive\.google\.com|classroom\.google\.com)((?:\/|\?|#).*)?$/;
+
+export function isTrustedMeetingUrl(url: string): boolean {
+  const trimmed = url.trim();
+  return trimmed === '' || (trimmed.length <= 240 && TRUSTED_MEETING_URL_REGEX.test(trimmed));
+}
+
+export function isTrustedRecordingUrl(url: string): boolean {
+  const trimmed = url.trim();
+  return trimmed === '' || (trimmed.length <= 240 && TRUSTED_RECORDING_URL_REGEX.test(trimmed));
+}
 
 export const admissionInputSchema = z.object({
   applicantName: z.string().trim().min(1, 'Name is required').max(100),
@@ -211,8 +228,22 @@ export const batchInputSchema = z.object({
   mode: z.enum(['hybrid', 'offline', 'online']),
   scheduleText: z.string().trim().min(1).max(120),
   campusRoom: z.string().trim().max(80),
-  liveMeetingUrl: z.string().trim().max(240).refine((v) => v === '' || v.startsWith('https://'), 'Must start with https://'),
-  recordedPlaylistUrl: z.string().trim().max(240).refine((v) => v === '' || v.startsWith('https://'), 'Must start with https://'),
+  liveMeetingUrl: z
+    .string()
+    .trim()
+    .max(240)
+    .refine(
+      isTrustedMeetingUrl,
+      'Use a trusted meeting link (Google Meet, Zoom, Microsoft Teams, or Jitsi).',
+    ),
+  recordedPlaylistUrl: z
+    .string()
+    .trim()
+    .max(240)
+    .refine(
+      isTrustedRecordingUrl,
+      'Use a trusted video link (YouTube, Vimeo, Google Drive, or Classroom).',
+    ),
   nextClassLabel: z.string().trim().max(100),
   seatLimit: z.number().min(1).max(500),
   enrolledCount: z.number().min(0).max(500),
@@ -253,10 +284,24 @@ export function emailToDocId(email: string): string {
   return email.trim().toLowerCase().replace(/[^a-z0-9]/g, '_').slice(0, 128);
 }
 
-export function generateStudentCode(uid: string): string {
-  const clean = uid.replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 4);
-  const rand = Math.floor(1000 + Math.random() * 9000);
-  return `SKY-${clean.padEnd(4, 'X')}${rand}`.slice(0, 12);
+const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // 32 chars (5 bits/char, no 0/O/1/I)
+
+function randomCodeChars(length: number): string {
+  const bytes = new Uint8Array(length);
+  crypto.getRandomValues(bytes);
+  let out = '';
+  for (let i = 0; i < length; i++) {
+    out += CODE_ALPHABET[bytes[i] & 31];
+  }
+  return out;
+}
+
+export function generateStudentCode(_uid?: string): string {
+  return `SKY-${randomCodeChars(12)}`;
+}
+
+export function generateGuardianLinkCode(): string {
+  return `SKY-${randomCodeChars(12)}`;
 }
 
 export function sanitizeId(raw: string): string {

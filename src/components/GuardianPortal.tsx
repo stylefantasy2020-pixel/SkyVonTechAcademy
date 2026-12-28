@@ -62,9 +62,13 @@ export function GuardianPortal({ user, profile, notices, onOpenProfile }: Guardi
   async function handleRequestLink(e: FormEvent) {
     e.preventDefault();
     setFeedback('');
+    if (!user.emailVerified) {
+      setFeedback('Please verify your Google email address before linking a student account.');
+      return;
+    }
     const code = linkCodeInput.trim().toUpperCase().replace(/[^A-Z0-9-]/g, '');
-    if (code.length < 4) {
-      setFeedback('Enter a valid student code (example: SKY-ABCD1234).');
+    if (code.length < 4 || code.length > 20) {
+      setFeedback('Enter a valid guardian link code from the Student Portal.');
       return;
     }
 
@@ -73,17 +77,21 @@ export function GuardianPortal({ user, profile, notices, onOpenProfile }: Guardi
       const ref = doc(db, 'guardianLinks', code);
       const snap = await getDoc(ref);
       if (!snap.exists()) {
-        setFeedback('No student code found with that ID. Ask the student to generate it in their Student Portal.');
+        setFeedback('Invalid or unavailable link code. Ask the student to confirm or generate a new open code.');
         return;
       }
       const data = snap.data() as GuardianLink;
+      if (data.studentUid === user.uid) {
+        setFeedback('You cannot link your own student code as a guardian.');
+        return;
+      }
       if (data.status !== 'open') {
-        setFeedback(`This code is currently ${data.status}. Ask the student or admin for help.`);
+        setFeedback('Invalid or unavailable link code. Ask the student to confirm or generate a new open code.');
         return;
       }
       await updateDoc(ref, {
         guardianUid: user.uid,
-        guardianName: profile?.displayName || user.displayName || 'Guardian',
+        guardianName: (profile?.displayName || user.displayName || 'Guardian').slice(0, 100),
         status: 'pending',
         updatedAt: serverTimestamp(),
       });
@@ -91,6 +99,11 @@ export function GuardianPortal({ user, profile, notices, onOpenProfile }: Guardi
       setFeedback('Link request sent. Waiting for student or admin approval.');
       await loadData();
     } catch (err) {
+      const codeErr = (err as { code?: string })?.code;
+      if (codeErr === 'permission-denied') {
+        setFeedback('Invalid or unavailable link code. Ask the student to confirm or generate a new open code.');
+        return;
+      }
       handleFirestoreError(err, OperationType.UPDATE, `guardianLinks/${code}`);
     } finally {
       setBusy(false);
@@ -104,7 +117,12 @@ export function GuardianPortal({ user, profile, notices, onOpenProfile }: Guardi
   const totalDue = Math.max(0, totalFee - totalPaid);
   const attendancePct = totalSessions > 0 ? Math.round((totalPresent / totalSessions) * 100) : 0;
 
-  const guardianNotices = notices.filter((n) => n.audience === 'all' || n.audience === 'guardians');
+  const enrolledBatchCodes = new Set(enrollments.map((e) => e.batchCode.toUpperCase()));
+  const guardianNotices = notices.filter((n) => {
+    if (n.audience !== 'all' && n.audience !== 'guardians') return false;
+    const code = (n.batchCode || 'ALL').toUpperCase();
+    return code === 'ALL' || enrolledBatchCodes.has(code);
+  });
 
   if (loading) {
     return (

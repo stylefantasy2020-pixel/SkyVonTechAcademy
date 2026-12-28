@@ -32,8 +32,16 @@ service cloud.firestore {
       return email is string && email.size() >= 3 && email.size() <= 160 && email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$');
     }
 
-    function isValidUrlOrEmpty(url) {
-      return url is string && url.size() <= 240 && (url.size() == 0 || url.matches('^https://.*'));
+    function isValidMeetingUrlOrEmpty(url) {
+      return url is string &&
+        url.size() <= 240 &&
+        (url.size() == 0 || url.matches('^https://(meet\\.google\\.com|([a-z0-9-]+\\.)?zoom\\.us|teams\\.microsoft\\.com|teams\\.live\\.com|meet\\.jit\\.si)((/|\\?|#).*)?$'));
+    }
+
+    function isValidRecordingUrlOrEmpty(url) {
+      return url is string &&
+        url.size() <= 240 &&
+        (url.size() == 0 || url.matches('^https://((www\\.|m\\.)?youtube\\.com|youtu\\.be|(www\\.|player\\.)?vimeo\\.com|drive\\.google\\.com|classroom\\.google\\.com)((/|\\?|#).*)?$'));
     }
 
     function isValidPhotoDataUrl(val) {
@@ -75,6 +83,8 @@ service cloud.firestore {
 
     function instructorHasCourse(courseId) {
       return isApprovedInstructor() &&
+        courseId is string &&
+        courseId.size() >= 1 &&
         (courseId in get(instructorDocPath()).data.assignedCourseIds);
     }
 
@@ -162,8 +172,8 @@ service cloud.firestore {
         data.mode in ['hybrid', 'offline', 'online'] &&
         data.scheduleText is string && data.scheduleText.size() >= 1 && data.scheduleText.size() <= 120 &&
         data.campusRoom is string && data.campusRoom.size() <= 80 &&
-        isValidUrlOrEmpty(data.liveMeetingUrl) &&
-        isValidUrlOrEmpty(data.recordedPlaylistUrl) &&
+        isValidMeetingUrlOrEmpty(data.liveMeetingUrl) &&
+        isValidRecordingUrlOrEmpty(data.recordedPlaylistUrl) &&
         data.nextClassLabel is string && data.nextClassLabel.size() <= 100 &&
         data.seatLimit is number && data.seatLimit >= 1 && data.seatLimit <= 500 &&
         data.enrolledCount is number && data.enrolledCount >= 0 && data.enrolledCount <= 500 &&
@@ -214,8 +224,9 @@ service cloud.firestore {
 
     function isValidAttendance(data) {
       return data.keys().hasAll(['enrollmentId', 'batchId', 'batchCode', 'studentUid', 'studentName', 'guardianUid', 'sessionDate', 'sessionTopic', 'sessionMode', 'status', 'note', 'recordedByUid', 'createdAt']) &&
-        data.keys().hasOnly(['enrollmentId', 'batchId', 'batchCode', 'studentUid', 'studentName', 'guardianUid', 'sessionDate', 'sessionTopic', 'sessionMode', 'status', 'note', 'recordedByUid', 'createdAt']) &&
+        data.keys().hasOnly(['enrollmentId', 'courseId', 'batchId', 'batchCode', 'studentUid', 'studentName', 'guardianUid', 'sessionDate', 'sessionTopic', 'sessionMode', 'status', 'note', 'recordedByUid', 'createdAt']) &&
         isValidId(data.enrollmentId) &&
+        (!('courseId' in data) || isValidId(data.courseId)) &&
         isValidId(data.batchId) &&
         data.batchCode is string && data.batchCode.size() >= 1 && data.batchCode.size() <= 32 && data.batchCode.matches('^[A-Z0-9\\-]+$') &&
         isValidId(data.studentUid) &&
@@ -232,13 +243,15 @@ service cloud.firestore {
 
     function isValidNotice(data) {
       return data.keys().hasAll(['title', 'titleBn', 'body', 'bodyBn', 'audience', 'batchCode', 'authorUid', 'createdAt']) &&
-        data.keys().hasOnly(['title', 'titleBn', 'body', 'bodyBn', 'audience', 'batchCode', 'authorUid', 'expiresDate', 'createdAt']) &&
+        data.keys().hasOnly(['title', 'titleBn', 'body', 'bodyBn', 'audience', 'batchCode', 'batchId', 'courseId', 'authorUid', 'expiresDate', 'createdAt']) &&
         data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
         data.titleBn is string && data.titleBn.size() <= 200 &&
         data.body is string && data.body.size() >= 1 && data.body.size() <= 600 &&
         data.bodyBn is string && data.bodyBn.size() <= 800 &&
         data.audience in ['all', 'students', 'guardians'] &&
         data.batchCode is string && data.batchCode.size() <= 32 &&
+        (!('batchId' in data) || isValidId(data.batchId)) &&
+        (!('courseId' in data) || isValidId(data.courseId)) &&
         isValidId(data.authorUid) &&
         (!('expiresDate' in data) || (data.expiresDate is string && data.expiresDate.size() <= 10 && (data.expiresDate.size() == 0 || data.expiresDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')))) &&
         data.createdAt is timestamp;
@@ -327,7 +340,7 @@ service cloud.firestore {
       allow delete: if isValidId(courseId) && isAdmin();
     }
 
-    // 5. Public batches schedule (approved instructors may update class links only for assigned courses)
+    // 5. Public batches schedule (approved instructors may update trusted class links only for assigned courses)
     match /batches/{batchId} {
       allow get: if isValidId(batchId);
       allow list: if true;
@@ -374,7 +387,7 @@ service cloud.firestore {
       allow delete: if isValidId(admissionId) && isAdmin();
     }
 
-    // 7. Enrollments (student + linked guardian + approved instructor + admin)
+    // 7. Enrollments (student + linked guardian + approved instructor for assigned courses + admin)
     match /enrollments/{enrollmentId} {
       allow get: if isValidId(enrollmentId) && isSignedIn() && (
         existing().studentUid == request.auth.uid ||
@@ -385,7 +398,7 @@ service cloud.firestore {
       allow list: if isSignedIn() && (
         existing().studentUid == request.auth.uid ||
         (existing().guardianUid != '' && existing().guardianUid == request.auth.uid) ||
-        isApprovedInstructor() ||
+        instructorHasCourse(existing().courseId) ||
         isAdmin()
       );
       allow create: if isValidId(enrollmentId) &&
@@ -411,40 +424,58 @@ service cloud.firestore {
       allow get: if isValidId(attendanceId) && isSignedIn() && (
         existing().studentUid == request.auth.uid ||
         (existing().guardianUid != '' && existing().guardianUid == request.auth.uid) ||
-        isApprovedInstructor() ||
+        ('courseId' in existing() && instructorHasCourse(existing().courseId)) ||
         isAdmin()
       );
       allow list: if isSignedIn() && (
         existing().studentUid == request.auth.uid ||
         (existing().guardianUid != '' && existing().guardianUid == request.auth.uid) ||
-        isApprovedInstructor() ||
+        ('courseId' in existing() && instructorHasCourse(existing().courseId)) ||
         isAdmin()
       );
       allow create: if isValidId(attendanceId) &&
+        isVerified() &&
         isValidAttendance(incoming()) &&
+        'courseId' in incoming() &&
         incoming().recordedByUid == request.auth.uid &&
         incoming().createdAt == request.time &&
-        exists(/databases/$(database)/documents/enrollments/$(incoming().enrollmentId)) && (
+        exists(/databases/$(database)/documents/enrollments/$(incoming().enrollmentId)) &&
+        incoming().courseId == get(/databases/$(database)/documents/enrollments/$(incoming().enrollmentId)).data.courseId &&
+        incoming().batchId == get(/databases/$(database)/documents/enrollments/$(incoming().enrollmentId)).data.batchId &&
+        incoming().studentUid == get(/databases/$(database)/documents/enrollments/$(incoming().enrollmentId)).data.studentUid &&
+        incoming().guardianUid == get(/databases/$(database)/documents/enrollments/$(incoming().enrollmentId)).data.guardianUid && (
           isAdmin() ||
-          instructorHasCourse(get(/databases/$(database)/documents/enrollments/$(incoming().enrollmentId)).data.courseId)
+          instructorHasCourse(incoming().courseId)
         );
       allow update: if isValidId(attendanceId) &&
         isAdmin() &&
         isValidAttendance(incoming()) &&
         incoming().createdAt == existing().createdAt &&
-        incoming().enrollmentId == existing().enrollmentId;
+        incoming().enrollmentId == existing().enrollmentId &&
+        (!('courseId' in existing()) || ('courseId' in incoming() && incoming().courseId == existing().courseId));
       allow delete: if isValidId(attendanceId) && isAdmin();
     }
 
-    // 9. Public academy notices (created by admin or approved instructor)
+    // 9. Academy notices (admin: academy-wide; approved instructor: assigned batch only)
     match /notices/{noticeId} {
       allow get: if isValidId(noticeId);
       allow list: if true;
       allow create: if isValidId(noticeId) &&
-        (isAdmin() || isApprovedInstructor()) &&
+        isVerified() &&
         isValidNotice(incoming()) &&
         incoming().authorUid == request.auth.uid &&
-        incoming().createdAt == request.time;
+        incoming().createdAt == request.time && (
+          isAdmin() ||
+          (isApprovedInstructor() &&
+            'batchId' in incoming() &&
+            'courseId' in incoming() &&
+            incoming().batchCode != '' &&
+            incoming().batchCode != 'ALL' &&
+            exists(/databases/$(database)/documents/batches/$(incoming().batchId)) &&
+            incoming().courseId == get(/databases/$(database)/documents/batches/$(incoming().batchId)).data.courseId &&
+            incoming().batchCode == get(/databases/$(database)/documents/batches/$(incoming().batchId)).data.batchCode &&
+            instructorHasCourse(incoming().courseId))
+        );
       allow update: if isValidId(noticeId) &&
         isAdmin() &&
         isValidNotice(incoming()) &&
@@ -455,7 +486,12 @@ service cloud.firestore {
 
     // 10. Guardian-Student verification links
     match /guardianLinks/{linkCode} {
-      allow get: if isValidId(linkCode) && isSignedIn();
+      allow get: if isValidId(linkCode) && isVerified() && (
+        existing().status == 'open' ||
+        existing().studentUid == request.auth.uid ||
+        (existing().guardianUid != '' && existing().guardianUid == request.auth.uid) ||
+        isAdmin()
+      );
       allow list: if isSignedIn() && (
         existing().studentUid == request.auth.uid ||
         (existing().guardianUid != '' && existing().guardianUid == request.auth.uid) ||
@@ -464,8 +500,10 @@ service cloud.firestore {
       allow create: if isValidId(linkCode) &&
         isVerified() &&
         isValidGuardianLink(incoming(), linkCode) &&
+        linkCode.size() >= 10 &&
         incoming().studentUid == request.auth.uid &&
         incoming().guardianUid == '' &&
+        incoming().guardianName == '' &&
         incoming().status == 'open' &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time;
@@ -476,12 +514,33 @@ service cloud.firestore {
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time && (
           isAdmin() ||
+          // Action: Guardian claims an open link code (cannot claim own student link)
           (existing().status == 'open' &&
+            existing().studentUid != request.auth.uid &&
             incoming().status == 'pending' &&
             incoming().guardianUid == request.auth.uid &&
             incoming().diff(existing()).affectedKeys().hasOnly(['guardianUid', 'guardianName', 'status', 'updatedAt'])) ||
+          // Action: Student approves a pending request (guardianUid & guardianName strictly locked)
           (existing().studentUid == request.auth.uid &&
-            incoming().status in ['approved', 'revoked', 'open'] &&
+            existing().status == 'pending' &&
+            existing().guardianUid != '' &&
+            incoming().status == 'approved' &&
+            incoming().guardianUid == existing().guardianUid &&
+            incoming().guardianName == existing().guardianName &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+          // Action: Student revokes a pending or approved link (guardianUid & guardianName locked)
+          (existing().studentUid == request.auth.uid &&
+            existing().status in ['pending', 'approved'] &&
+            incoming().status == 'revoked' &&
+            incoming().guardianUid == existing().guardianUid &&
+            incoming().guardianName == existing().guardianName &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+          // Action: Student resets a pending or revoked link back to open
+          (existing().studentUid == request.auth.uid &&
+            existing().status in ['pending', 'revoked'] &&
+            incoming().status == 'open' &&
+            incoming().guardianUid == '' &&
+            incoming().guardianName == '' &&
             incoming().diff(existing()).affectedKeys().hasOnly(['guardianUid', 'guardianName', 'status', 'updatedAt']))
         );
       allow delete: if isValidId(linkCode) && isSignedIn() && (existing().studentUid == request.auth.uid || isAdmin());

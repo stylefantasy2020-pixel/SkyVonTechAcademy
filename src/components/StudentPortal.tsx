@@ -15,14 +15,15 @@ import type { User } from 'firebase/auth';
 import { resolveAvatarUrl } from '../lib/avatar';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import { formatBdt } from '../lib/i18n';
-import type {
-  Admission,
-  AttendanceRecord,
-  Batch,
-  Enrollment,
-  GuardianLink,
-  Notice,
-  UserProfile,
+import {
+  generateGuardianLinkCode,
+  type Admission,
+  type AttendanceRecord,
+  type Batch,
+  type Enrollment,
+  type GuardianLink,
+  type Notice,
+  type UserProfile,
 } from '../lib/types';
 import { ProfileAvatar } from './ProfileAvatar';
 
@@ -72,16 +73,16 @@ export function StudentPortal({ user, profile, batches, notices, onOpenProfile }
   }, [loadData]);
 
   const activeLink = links[0] || null;
-  const studentCode = profile?.studentCode || `SKY-${user.uid.slice(0, 6).toUpperCase()}`;
+  const studentCode = profile?.studentCode || '';
 
   async function handleCreateLinkCode() {
     setBusyCode(true);
     try {
-      const cleanCode = studentCode.replace(/[^A-Z0-9-]/g, '').slice(0, 20);
+      const cleanCode = generateGuardianLinkCode();
       await setDoc(doc(db, 'guardianLinks', cleanCode), {
         linkCode: cleanCode,
         studentUid: user.uid,
-        studentName: profile?.displayName || user.displayName || 'Student',
+        studentName: (profile?.displayName || user.displayName || 'Student').slice(0, 100),
         guardianUid: '',
         guardianName: '',
         status: 'open',
@@ -99,12 +100,19 @@ export function StudentPortal({ user, profile, batches, notices, onOpenProfile }
   async function handleLinkAction(link: GuardianLink, nextStatus: 'approved' | 'revoked' | 'open') {
     setBusyCode(true);
     try {
-      await updateDoc(doc(db, 'guardianLinks', link.linkCode), {
-        status: nextStatus,
-        guardianUid: nextStatus === 'open' ? '' : link.guardianUid,
-        guardianName: nextStatus === 'open' ? '' : link.guardianName,
-        updatedAt: serverTimestamp(),
-      });
+      const payload =
+        nextStatus === 'open'
+          ? {
+              status: 'open' as const,
+              guardianUid: '',
+              guardianName: '',
+              updatedAt: serverTimestamp(),
+            }
+          : {
+              status: nextStatus,
+              updatedAt: serverTimestamp(),
+            };
+      await updateDoc(doc(db, 'guardianLinks', link.linkCode), payload);
       await loadData();
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, `guardianLinks/${link.linkCode}`);
@@ -123,7 +131,12 @@ export function StudentPortal({ user, profile, batches, notices, onOpenProfile }
   const totalSessions = enrollments.reduce((sum, e) => sum + e.attendanceTotal, 0);
   const attendancePct = totalSessions > 0 ? Math.round((totalPresent / totalSessions) * 100) : 0;
 
-  const studentNotices = notices.filter((n) => n.audience === 'all' || n.audience === 'students');
+  const enrolledBatchCodes = new Set(enrollments.map((e) => e.batchCode.toUpperCase()));
+  const studentNotices = notices.filter((n) => {
+    if (n.audience !== 'all' && n.audience !== 'students') return false;
+    const code = (n.batchCode || 'ALL').toUpperCase();
+    return code === 'ALL' || enrolledBatchCodes.has(code);
+  });
 
   if (loading) {
     return (
