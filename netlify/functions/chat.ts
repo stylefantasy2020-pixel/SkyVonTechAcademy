@@ -54,10 +54,22 @@ export const handler = async (event: NetlifyEvent): Promise<NetlifyResponse> => 
     event.headers['x-nf-client-connection-ip'] ||
     (forwarded ? forwarded.split(',')[0].trim() : 'anonymous');
 
-  const result = await handleChatRequest(parsedBody, clientIp);
-  return {
-    statusCode: result.status,
-    headers: JSON_HEADERS,
-    body: JSON.stringify(result.body),
-  };
+  try {
+    const result = await handleChatRequest(parsedBody, clientIp);
+    return {
+      statusCode: result.status,
+      headers: JSON_HEADERS,
+      body: JSON.stringify(result.body),
+    };
+  } catch (err) {
+    console.error('Netlify chat handler error:', err instanceof Error ? err.message : 'unknown');
+    return {
+      statusCode: 500,
+      headers: JSON_HEADERS,
+      body: JSON.stringify({
+        error: 'Something went wrong while connecting to the AI Assistant. Please try again.',
+        code: 'UPSTREAM_ERROR',
+      }),
+    };
+  }
 };

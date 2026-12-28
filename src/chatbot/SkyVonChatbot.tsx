@@ -256,8 +256,10 @@ export function SkyVonChatbot({
           data && 'error' in data
             ? data.error
             : lang === 'bn'
-              ? 'এই মুহূর্তে উত্তর দেওয়া যাচ্ছে না। আবার চেষ্টা করুন।'
-              : 'Could not reach the AI Assistant right now. Please try again.';
+              ? 'সার্ভার থেকে উত্তর আসতে দেরি হচ্ছে। কিছুক্ষণ পর আবার চেষ্টা করুন।'
+              : response.status === 502 || response.status === 504
+                ? 'The AI Assistant took too long to respond. Please try again in a moment.'
+                : 'Could not reach the AI Assistant right now. Please try again.';
         setErrorMsg(msg);
         setLastFailedPrompt(clean);
         return;

@@ -13,7 +13,8 @@ import {
  * Keeps GEMINI_API_KEY strictly on the server.
  */
 
-const CHAT_MODEL = 'gemini-helium';
+const CHAT_MODEL = 'gemini-3.5-flash-lite';
+const REQUEST_TIMEOUT_MS = 8_500;
 const RATE_LIMIT_WINDOW_MS = 60_000;
 const RATE_LIMIT_MAX_REQUESTS = 12;
 const MAX_RATE_KEYS = 2_000;
@@ -66,22 +67,18 @@ function getErrorMessage(err: unknown): string {
   return String(err);
 }
 
-async function runWithRetry<T>(fn: () => Promise<T>, maxAttempts = 2): Promise<T> {
-  let lastErr: unknown;
-  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    try {
-      return await fn();
-    } catch (err) {
-      lastErr = err;
-      const status = getErrorStatus(err);
-      const retryable = status === 503 || status === 500;
-      if (!retryable || attempt === maxAttempts) {
-        throw err;
-      }
-      await new Promise((resolve) => setTimeout(resolve, 400 * attempt));
-    }
+async function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new Error('REQUEST_TIMEOUT'));
+    }, ms);
+  });
+  try {
+    return await Promise.race([promise, timeoutPromise]);
+  } finally {
+    if (timer) clearTimeout(timer);
   }
-  throw lastErr;
 }
 
 export interface ChatHandlerResult {
@@ -128,21 +125,25 @@ export async function handleChatRequest(
 
   const ai = new GoogleGenAI({
     apiKey,
-    httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+    httpOptions: {
+      headers: { 'User-Agent': 'aistudio-build' },
+      timeout: REQUEST_TIMEOUT_MS,
+    },
   });
 
   const systemInstruction = buildSkyVonSystemInstruction(parsed.data);
   const input = buildConversationPrompt(parsed.data.message, parsed.data.history);
 
   try {
-    const interaction = await runWithRetry(() =>
+    const interaction = await withTimeout(
       ai.interactions.create({
         model: CHAT_MODEL,
         input,
         system_instruction: systemInstruction,
-        generation_config: { thinking_level: 'low' },
+        generation_config: { thinking_level: 'minimal' },
         store: false,
       }),
+      REQUEST_TIMEOUT_MS,
     );
 
     const reply = interaction.output_text?.trim();
@@ -163,6 +164,16 @@ export async function handleChatRequest(
   } catch (err) {
     const status = getErrorStatus(err);
     const message = getErrorMessage(err);
+
+    if (message === 'REQUEST_TIMEOUT') {
+      return {
+        status: 504,
+        body: {
+          error: 'The AI Assistant is busy right now. Please try again in a few seconds.',
+          code: 'UPSTREAM_ERROR',
+        },
+      };
+    }
 
     if (status === 401 || status === 403 || /API_KEY_INVALID|PERMISSION_DENIED/i.test(message)) {
       return {
