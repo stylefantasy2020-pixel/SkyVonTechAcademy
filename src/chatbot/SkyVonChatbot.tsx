@@ -8,11 +8,9 @@
  */
 
 import {
-  Bot,
   MessageCircle,
   RotateCcw,
   Send,
-  Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
@@ -25,6 +23,7 @@ import {
   type ReactNode,
 } from 'react';
 import { WHATSAPP_DISPLAY, WHATSAPP_URL } from '../lib/firebase';
+import { SKYVON_LOGO } from '../lib/seed-data';
 import type { Batch, Course, Language, Notice } from '../lib/types';
 import {
   MAX_BATCHES_CONTEXT,
@@ -303,13 +302,17 @@ export function SkyVonChatbot({
           role="dialog"
           aria-modal="false"
           aria-label="SkyVon AI Assistant"
-          className="fixed bottom-20 right-4 left-4 sm:left-auto sm:right-6 z-50 sm:w-[390px] h-[min(560px,78vh)] flex flex-col rounded-2xl overflow-hidden bg-white dark:bg-[#0d1c32] border border-slate-200 dark:border-slate-700/80 shadow-2xl shadow-[#0b1f3a]/25 dark:shadow-black/60 animate-fade-in"
+          className="fixed top-[130px] right-4 left-4 sm:left-auto sm:right-6 sm:top-[132px] z-50 sm:w-[390px] h-[min(560px,calc(100vh-148px))] flex flex-col rounded-2xl overflow-hidden bg-white dark:bg-[#0d1c32] border border-slate-200 dark:border-slate-700/80 shadow-2xl shadow-[#0b1f3a]/25 dark:shadow-black/60 animate-fade-in"
         >
           {/* Header */}
           <div className="bg-[#0b1f3a] px-4 py-3.5 flex items-center justify-between gap-3 border-b border-[#163156] shrink-0">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-9 h-9 rounded-xl bg-[#00d4ff]/15 border border-[#00d4ff]/40 flex items-center justify-center shrink-0">
-                <Sparkles className="w-4 h-4 text-[#00d4ff]" />
+              <div className="w-9 h-9 rounded-full bg-white p-1.5 ring-2 ring-[#00d4ff]/50 flex items-center justify-center shrink-0">
+                <img
+                  src={SKYVON_LOGO}
+                  alt="SkyVon logo"
+                  className="w-full h-full object-contain"
+                />
               </div>
               <div className="min-w-0">
                 <h2 className="text-sm font-semibold text-white leading-tight truncate">
@@ -348,8 +351,12 @@ export function SkyVonChatbot({
           <div className="flex-1 overflow-y-auto px-4 py-4 space-y-3.5 bg-[#f6f9fc] dark:bg-[#07111f]">
             {/* Greeting bubble */}
             <div className="flex items-start gap-2.5">
-              <div className="w-7 h-7 rounded-lg bg-[#0b1f3a] dark:bg-[#00d4ff]/15 border border-slate-200 dark:border-[#00d4ff]/30 flex items-center justify-center shrink-0 mt-0.5">
-                <Bot className="w-3.5 h-3.5 text-[#00d4ff]" />
+              <div className="w-7 h-7 rounded-full bg-white border border-slate-200 dark:border-slate-700 p-1 flex items-center justify-center shrink-0 mt-0.5 shadow-sm">
+                <img
+                  src={SKYVON_LOGO}
+                  alt="SkyVon"
+                  className="w-full h-full object-contain"
+                />
               </div>
               <div className="max-w-[85%] px-3.5 py-2.5 rounded-2xl rounded-tl-sm bg-white dark:bg-[#0d1c32] border border-slate-200 dark:border-slate-800 text-[13px] leading-relaxed text-slate-700 dark:text-slate-200">
                 {greetingText}
@@ -382,8 +389,12 @@ export function SkyVonChatbot({
                 </div>
               ) : (
                 <div key={`m-${idx}`} className="flex items-start gap-2.5">
-                  <div className="w-7 h-7 rounded-lg bg-[#0b1f3a] dark:bg-[#00d4ff]/15 border border-slate-200 dark:border-[#00d4ff]/30 flex items-center justify-center shrink-0 mt-0.5">
-                    <Bot className="w-3.5 h-3.5 text-[#00d4ff]" />
+                  <div className="w-7 h-7 rounded-full bg-white border border-slate-200 dark:border-slate-700 p-1 flex items-center justify-center shrink-0 mt-0.5 shadow-sm">
+                    <img
+                      src={SKYVON_LOGO}
+                      alt="SkyVon"
+                      className="w-full h-full object-contain"
+                    />
                   </div>
                   <div className="max-w-[85%] px-3.5 py-2.5 rounded-2xl rounded-tl-sm bg-white dark:bg-[#0d1c32] border border-slate-200 dark:border-slate-800 text-[13px] leading-relaxed text-slate-700 dark:text-slate-200">
                     <SafeMessageText text={msg.text} />
@@ -395,8 +406,12 @@ export function SkyVonChatbot({
             {/* Typing Indicator */}
             {loading && (
               <div className="flex items-start gap-2.5">
-                <div className="w-7 h-7 rounded-lg bg-[#0b1f3a] dark:bg-[#00d4ff]/15 border border-slate-200 dark:border-[#00d4ff]/30 flex items-center justify-center shrink-0 mt-0.5">
-                  <Bot className="w-3.5 h-3.5 text-[#00d4ff]" />
+                <div className="w-7 h-7 rounded-full bg-white border border-slate-200 dark:border-slate-700 p-1 flex items-center justify-center shrink-0 mt-0.5 shadow-sm">
+                  <img
+                    src={SKYVON_LOGO}
+                    alt="SkyVon"
+                    className="w-full h-full object-contain"
+                  />
                 </div>
                 <div className="px-4 py-3 rounded-2xl rounded-tl-sm bg-white dark:bg-[#0d1c32] border border-slate-200 dark:border-slate-800 flex items-center gap-1.5">
                   <span className="w-1.5 h-1.5 rounded-full bg-[#00d4ff] animate-bounce [animation-delay:-0.25s]" />
@@ -501,14 +516,14 @@ export function SkyVonChatbot({
         </div>
       )}
 
-      {/* Floating Launcher Button */}
+      {/* Floating Launcher Button (Top-right directly under navbar) */}
       <button
         ref={triggerRef}
         type="button"
         onClick={() => setOpen((prev) => !prev)}
         aria-expanded={open}
         aria-label={open ? 'Close SkyVon AI Assistant' : 'Open SkyVon AI Assistant'}
-        className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-50 h-12 px-4 rounded-full bg-[#0b1f3a] dark:bg-[#00d4ff] text-white dark:text-[#0b1f3a] border border-[#163156] dark:border-transparent shadow-lg shadow-[#0b1f3a]/30 hover:scale-[1.03] active:scale-[0.98] transition-all inline-flex items-center gap-2 font-semibold text-sm"
+        className={`fixed top-[76px] right-4 sm:top-[78px] sm:right-6 ${open ? 'z-50 px-4' : 'z-30 pl-2.5 pr-4'} h-11 rounded-full bg-[#0b1f3a] dark:bg-[#00d4ff] text-white dark:text-[#0b1f3a] border border-[#163156] dark:border-transparent shadow-lg shadow-[#0b1f3a]/25 hover:scale-[1.03] active:scale-[0.98] transition-all inline-flex items-center gap-2 font-semibold text-sm`}
       >
         {open ? (
           <>
@@ -517,7 +532,13 @@ export function SkyVonChatbot({
           </>
         ) : (
           <>
-            <Sparkles className="w-4 h-4 text-[#00d4ff] dark:text-[#0b1f3a]" />
+            <span className="w-6 h-6 rounded-full bg-white p-0.5 flex items-center justify-center shrink-0 shadow-sm">
+              <img
+                src={SKYVON_LOGO}
+                alt="SkyVon logo"
+                className="w-full h-full object-contain"
+              />
+            </span>
             <span>{lang === 'bn' ? 'AI সহায়ক' : 'Ask AI'}</span>
           </>
         )}
